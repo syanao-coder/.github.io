@@ -5,7 +5,7 @@ description: "チャット取得（InnerTube 直接取得・認証ヘッダ・�
 
 # チャット / コメント流し機能 実装仕様書
 
-最終更新: 2026-11-04 / 現行リリース **v2.20.1**（実機検証済み・1-7節 ライブへの投稿・1-8節 YouTube の視聴履歴・1-9節 概要欄とコメント）
+最終更新: 2026-12-20 / 現行リリース **v2.20.2**（実機検証済み・1-7節 ライブへの投稿・1-8節 YouTube の視聴履歴・1-9節 概要欄とコメント）
 関連スキル: `/get-protocol-spec`（A↔B通信プロトコル、バージョン管理規約、既知の不具合）
 関連スキル: `/get-danmaku-spec`（ニコニコ風コメント流しと調整UI ─ 本スキル旧 8-10節・8-11節。★2026-08-15 分離）
 関連スキル: `/get-ui-spec`（A側UIの部品仕様 ─ トップバーのメニュー構造・再生可否の確定と枠内通知）
@@ -463,7 +463,7 @@ A  window.postMessage({ type:'CHAT_POST_REQUEST', requestId, videoId, text, dryR
 | 項目 | 内容 |
 | :--- | :--- |
 | `params` | `/live_chat?is_popout=1&v=ID` の `ytInitialData.contents.liveChatRenderer.actionPanel.liveChatMessageInputRenderer.sendButton.buttonRenderer.serviceEndpoint.sendLiveChatMessageEndpoint.params`。🔴 **watch ページと `get_live_chat` の応答には `actionPanel` が無い**（スパイクで実測）。配信ごとに `postParams`（Map）へ覚え、送るときは覚えたものを使う |
-| 投稿できない | `actionPanel` が `liveChatMessageInputRenderer` 以外（例 `liveChatRestrictedParticipationRenderer`）・`params` が無い → `canPost:false`・理由は中の `message` / `text` の文字。`liveChatRenderer` が無い →「この配信のチャットが見つかりません」 |
+| 投稿できない | `actionPanel` が `liveChatMessageInputRenderer` 以外（例 `liveChatRestrictedParticipationRenderer`）・`params` が無い → `canPost:false`・理由は中の `message` / `text` の文字。★v2.20.2（アドオン 2.18.1）: `actionPanel` の中に `channelCreationFormEndpoint` があれば「YouTube のチャンネルがないので投稿できません。YouTube で作ってから 🔄 を押してください」（チャンネルの無いアカウントは `messageRenderer` で**文面が空** ─ 2026-12-20 実測・配信3本）。`needLogin` は false。`liveChatRenderer` が無い →「この配信のチャットが見つかりません」 |
 | 案内文 | `inputField.liveChatTextInputFieldRenderer.placeholder`（例「チャット...」）→ A の入力欄の案内に使う |
 | 送信 | `POST /youtubei/v1/live_chat/send_message?key=…&prettyPrint=false`・body `{ context, params, richMessage:{ textSegments:[{ text }] }, clientMessageId }`・ヘッダは `buildAuthHeaders`（1-3-2節と同じ）・打ち切り 15秒（`POST_TIMEOUT_MS`） |
 | 🔴 送り直し | **HTTP 4xx（429 を除く）のときだけ** `params` を取り直して**1回だけ**送り直す（送れていないことが確か）。**5xx・429・打ち切り・回線エラーは送り直さない**（届いている可能性 → 二重投稿を避ける）。送信後の例外は「届いたかどうか分からないので、チャット欄で確かめてから送り直してください」と返す |
