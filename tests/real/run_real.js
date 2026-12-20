@@ -1,5 +1,5 @@
 // 本物の Floorp＋アドオン＋YouTube で debug_suite の判定を流す。
-// 使い方: node tests/real/run_real.js --ids D-W1,D-W3 [--all] [--play <動画ID> [--at <秒>]] [--live <動画ID>] [--tabpolicy close] [--history] [--local | --url <ページ>] [--login | --profile <dir>] [--trace] [--out <dir>] [--limit <1本の秒数>]
+// 使い方: node tests/real/run_real.js --ids D-W1,D-W3 [--all] [--play <動画ID> [--at <秒>]] [--live <動画ID>] [--tabpolicy close] [--history] [--local | --url <ページ>] [--login | --profile <dir>] [--shield off] [--trace] [--out <dir>] [--limit <1本の秒数>]
 // 🔴 投稿する判定は無い（鉄則 #54）。ライブの ID は配信中のものを都度渡す。
 const { start, tempProfile, firefox, REPO, T } = require('./floorp'); const fs = require('fs'), path = require('path');
 const A = {}; process.argv.slice(2).forEach((x, i, a) => { if (x.startsWith('--')) A[x.slice(2)] = a[i + 1] && !a[i + 1].startsWith('--') ? a[i + 1] : true; });
@@ -24,6 +24,11 @@ function serve() {
     await d.setContext(Context.CHROME);
     try { return await d.executeScript('return ContentBlockingAllowList.includes(gBrowser.selectedBrowser) ? "off" : "on"'); } finally { await d.setContext(Context.CONTENT); }
   }
+  // --shield off: このページだけ盾をオフにする（盾のアイコンから「保護を無効にする」を選ぶのと同じ）。終わったら戻す
+  async function setShield(off) {
+    await d.setContext(Context.CHROME);
+    try { await d.executeScript('ContentBlockingAllowList[arguments[0] ? "add" : "remove"](gBrowser.selectedBrowser)', off); } finally { await d.setContext(Context.CONTENT); }
+  }
   let SHIELD = 'on';
   async function dialogs() {      // 開いていれば答える
     let al; try { al = await d.switchTo().alert(); } catch (e) { return false; }
@@ -44,7 +49,9 @@ function serve() {
     const md = await inPage('window.__md||""'); fs.writeFileSync(path.join(OUT, name + '.md'), md);
   }
   try {
-    await d.get(URL0); await d.sleep(5500); SHIELD = await shield();
+    await d.get(URL0); await d.sleep(5500);
+    if (A.shield === 'off') { await setShield(true); await d.navigate().refresh(); await d.sleep(5500); }
+    SHIELD = await shield();
     console.log('バッジ:', await d.executeScript("return document.getElementById('versionBadge').textContent"), '/ 盾:', SHIELD, '/ 出力:', OUT);
     if (A.history) {    // 「最近使った動画」が入った状態（普段使いと同じ）。空だと枠の中身が低く、D-Y8 の PC の余裕が 4px しか無い
       await inPage(`(function(){var ids=['zuuZyNH0F1Y','d3bgw8r84mA','VD8GJ4IYvQY','J-TXiDsIdv0','cy1VIGFMR-4','NshKf1Pw9nA','q176a2krHbg','3rOrpwf4OMo'];
@@ -69,6 +76,6 @@ function serve() {
       console.log(ends.join('\n') + `  [${sec}秒]`); if (ng.length) console.log(ng.join('\n'));
       await report(name).catch(e => console.log('  報告の保存に失敗:', e.message)); fs.writeFileSync(path.join(OUT, name + '.png'), await d.takeScreenshot(), 'base64');
     }
-  } finally { await s.stop(); }
+  } finally { if (A.shield === 'off') await setShield(false).catch(() => {}); await s.stop(); }
   process.exit(bad ? 2 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
