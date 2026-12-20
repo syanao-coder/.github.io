@@ -39,16 +39,16 @@
        ブロック1: 有効化判定
        ====================================================================== */
 
-    var DEBUG_SUITE_VERSION = '1.31.1';   /* 本体の APP_VERSION とは別系統 */
+    var DEBUG_SUITE_VERSION = '1.32.0';   /* 本体の APP_VERSION とは別系統 */
     /* ★v1.4.3: D-V1 の期待値。本体の版を上げたら🔴ここも上げる。
        v1.4.2 では 2.7.4 のまま残っていて、正しい 2.7.5 を不合格と報告した。 */
-    var EXPECT_APP_VERSION = '2.20.1';
+    var EXPECT_APP_VERSION = '2.20.2';
     /* ★v1.10.0: 本体の ADDON_REQUIRED_VERSION の期待値（v2.8.8 で導入）。
        🔴 アドオンの .js を変えた版でだけ上げる。版数連動の固定値はこれで3か所
           （EXPECT_APP_VERSION / これ / D-N3 の件数）。 */
-    var EXPECT_ADDON_REQUIRED = '2.18.0';
+    var EXPECT_ADDON_REQUIRED = '2.18.1';
     /* ★v1.10.0: 「🎯 この版の回帰」ボタンで流すテスト。版ごとに差し替える（ボタンを版ごとに増やさない）。 */
-    var VERSION_FOCUS = { v: '2.20.1', ids: ['D-V1', 'D-V2', 'D-I1', 'D-F1'] };
+    var VERSION_FOCUS = { v: '2.20.2', ids: ['D-V1', 'D-V2', 'D-L12', 'D-L13'] };
     var LS_ENABLE = 'sync_debug';        /* '1' のときだけ有効 */
     var LS_RESUME = 'sync_debug_resume'; /* 再読み込みをまたぐテストの引き継ぎ用（一時キー） */
     var RESUME_TTL_MS = 10 * 60 * 1000;  /* 古い引き継ぎは捨てる */
@@ -2005,13 +2005,13 @@
 
         expect('先頭の版数が APP_VERSION と一致',
             hist && hist.length ? hist[0].v : '(空)', appVersion());
-        /* 🔴 ★v1.31.1: 62 → 63（v2.20.1）。★v1.31.0: 61 → 62（v2.20.0）。★v1.30.4: 60 → 61（v2.19.4）。★v1.30.3: 59 → 60（v2.19.3）。★v1.30.2: 58 → 59（v2.19.2）。★v1.30.1: 57 → 58（v2.19.1）。★v1.30.0: 56 → 57（v2.19.0）。★v1.29.0: 55 → 56（v2.18.1）。★v1.28.0: 54 → 55（v2.18.0）。★v1.27.0: 53 → 54（v2.17.0）。★v1.26.0: 52 → 53（v2.16.0）。★v1.21.0: 42 → 43（v2.12.1）。★v1.20.0: 41 → 42（v2.12.0）。★v1.19.0: 40 → 41（v2.11.2）。★v1.18.1: 39 → 40（v2.11.1）。★v1.15.0: 35 → 36（v2.8.13）。★v1.14.0: 34 → 35（v2.8.12）。★v1.13.0: 33 → 34（v2.8.11）。★v1.12.0: 32 → 33（v2.8.10）。★v1.11.0: 31 → 32（v2.8.9）。★v1.10.0: 30 → 31（v2.8.8）。★v1.9.0: 29 → 30（v2.8.7 で1件増えた）。★v1.8.1: 28 → 29（v2.8.6）。★v1.8.0: 27 → 28（v2.8.5）。
+        /* 🔴 ★v1.32.0: 63 → 64（v2.20.2）。★v1.31.1: 62 → 63（v2.20.1）。★v1.31.0: 61 → 62（v2.20.0）。★v1.30.4: 60 → 61（v2.19.4）。★v1.30.3: 59 → 60（v2.19.3）。★v1.30.2: 58 → 59（v2.19.2）。★v1.30.1: 57 → 58（v2.19.1）。★v1.30.0: 56 → 57（v2.19.0）。★v1.29.0: 55 → 56（v2.18.1）。★v1.28.0: 54 → 55（v2.18.0）。★v1.27.0: 53 → 54（v2.17.0）。★v1.26.0: 52 → 53（v2.16.0）。★v1.21.0: 42 → 43（v2.12.1）。★v1.20.0: 41 → 42（v2.12.0）。★v1.19.0: 40 → 41（v2.11.2）。★v1.18.1: 39 → 40（v2.11.1）。★v1.15.0: 35 → 36（v2.8.13）。★v1.14.0: 34 → 35（v2.8.12）。★v1.13.0: 33 → 34（v2.8.11）。★v1.12.0: 32 → 33（v2.8.10）。★v1.11.0: 31 → 32（v2.8.9）。★v1.10.0: 30 → 31（v2.8.8）。★v1.9.0: 29 → 30（v2.8.7 で1件増えた）。★v1.8.1: 28 → 29（v2.8.6）。★v1.8.0: 27 → 28（v2.8.5）。
            v1.7.0 は本体の APP_HISTORY に足しておきながらこの固定値を上げ忘れ、
            正しい 26 件を不合格として報告した（2026-08-31 実測）。
            ⚠️ 本体の版を上げたら、基盤側の固定値を必ず「機械で」洗うこと。
               2026-09-07 に洗った結果、版数連動の固定値は
               EXPECT_APP_VERSION と この件数 の2か所だけだった。 */
-        expect('配列の件数', hist ? hist.length : 0, 63);
+        expect('配列の件数', hist ? hist.length : 0, 64);
         expect('描画された行数が配列と一致',
             document.querySelectorAll('#historyBody .history-entry').length, hist ? hist.length : -1);
         expect('❌ v2.4.1（欠番）の行がある',
@@ -9095,6 +9095,54 @@
         }
     }
 
+    /* --- D-W13: 実機。チャンネルの無いアカウントで、投稿できない理由が正しく出る（dryRun だけ）---
+       ★v1.32.0（v2.20.2）。🔴 投稿しない（鉄則 #54）。チャンネルの無いアカウントでログインしたブラウザと、配信中のライブの枠が要る。 */
+    async function testW13() {
+        log('  [目的] YouTube のチャンネルが無いアカウントでは、配信側の理由ではなく「チャンネルがない」と出ること（投稿はしない）。');
+        var av = (typeof addonVersion !== 'undefined') ? addonVersion : null;
+        pc('アドオンが 2.18.1 以上（版数バッジの値）', function () { return verAtLeast(av, '2.18.1') ? av : false; });
+        if (!verAtLeast(av, '2.18.1')) return;
+        var ids = activeCardIds.filter(function (id) { return isLiveCard(id) && chatLoadedVideoId[id]; });
+        pc('配信中のライブの枠がある', function () { return ids.length ? ids[0] : false; });
+        if (!ids.length) return;
+        var cid = ids[0], vid = videoIdOfChatKey(chatLoadedVideoId[cid]);
+        var origPost = window.postMessage;
+        var blocked = 0;
+        window.postMessage = function (m) {
+            if (m && m.type === 'CHAT_POST_REQUEST' && !m.dryRun) { blocked++; return; }
+            return origPost.apply(window, arguments);
+        };
+        try {
+            delete chatPostPrep[vid];
+            setChatPostMsg(cid, '', '');
+            updateChatPostUI(cid);
+            await waitFor(function () { var p = chatPostPrep[vid]; return (p && p.state !== 'pending') ? p.state : null; }, 15000, 200);
+            var p = chatPostPrep[vid] || {};
+            note('準備の結果 / 理由', (p.state || '-') + ' / ' + (p.reason || '-'));
+            pc('ログインしていて、投稿できないアカウントである（投稿できるならこの判定の対象外）', function () { return (p.state === 'blocked' && !p.needLogin) ? 'blocked' : false; });
+            expect('🔴 理由が「チャンネルがない」', /チャンネルがない/.test(p.reason || '') ? 'ok' : (p.reason || '-'), 'ok');
+            await wait(100);
+            var msg = document.getElementById('chatPostMsg_' + cid);
+            var login = document.getElementById('chatPostLogin_' + cid);
+            var input = document.getElementById('chatPostInput_' + cid);
+            var r = msg ? msg.getBoundingClientRect() : null, c = document.getElementById('chatPost_' + cid).getBoundingClientRect();
+            expect('同じ理由が画面に出ている', (msg && p.reason && msg.textContent.indexOf(p.reason) >= 0 && msg.getClientRects().length) ? 'ok' : '出ない', 'ok');
+            expect('知らせが投稿欄の中に収まる（横に切れない）', (r && r.width > 0 && r.left >= c.left - 1 && r.right <= c.right + 1 && msg.scrollWidth <= msg.clientWidth + 1) ? 'ok' : '切れる', 'ok');
+            expect('ログインのボタンは出さず、入力欄は止まる',
+                ((login && login.getClientRects().length) ? '出る' : '出ない') + ' / ' + (input && input.disabled ? '止まる' : '使える'), '出ない / 止まる');
+        } finally {
+            window.postMessage = origPost;
+            expect('🔴 送信の要求は1件も出していない（投稿していない）', blocked, 0);
+        }
+    }
+    /* 版数 a が b 以上か（'2.18.1' の形） */
+    function verAtLeast(a, b) {
+        if (!a) return false;
+        var x = String(a).split('.'), y = String(b).split('.');
+        for (var i = 0; i < 3; i++) { var d = (Number(x[i]) || 0) - (Number(y[i]) || 0); if (d) return d > 0; }
+        return true;
+    }
+
     /* ======================================================================
        ★v1.28.0 : v2.18.0 の判定（枠ごとの「高音を抑える」）
        ==================================================================== */
@@ -9760,8 +9808,8 @@
         expect('🔴 A側の概要欄・コメント（setInfoTab / infoStore）がある', has ? 'あり' : '無い', 'あり');
         if (!has) return;
         var av = (typeof addonVersion !== 'undefined') ? addonVersion : null;
-        pc('アドオンが 2.18.0（版数バッジの値）', function () { return av === '2.18.0' ? av : false; });
-        if (av !== '2.18.0') return;
+        pc('アドオンが 2.18.0 以上（版数バッジの値）', function () { return verAtLeast(av, '2.18.0') ? av : false; });
+        if (!verAtLeast(av, '2.18.0')) return;
         var cid = null, vid = null;
         sortedCardIds().some(function (id) { var v = getChatVideoId(id); if (v && ytPlayers[id] && !ytPlayers[id].__dbgFake) { cid = id; vid = v; return true; } return false; });
         pc('動画の入った YouTube の枠がある', function () { return cid ? cid : false; });
@@ -9922,6 +9970,8 @@
         /* ★v1.31.0: v2.20.0（概要欄・コメント欄） */
         { id: 'D-I1', name: '★概要欄・コメント欄のタブ（シーク・別タブ・➕・並べ替え・返信・続き）', run: testI1, manual: true },
         { id: 'D-W12', name: '★概要欄とコメント（実機・取得タブ経由で届く・🔴 中身は記録しない）', run: testW12, manual: true },
+        /* ★v1.32.0: v2.20.2。チャンネルの無いアカウントとライブが要るので manual。🔴 投稿しない */
+        { id: 'D-W13', name: '★チャンネルが無いと投稿できない理由を出す（実機・チャンネルの無いアカウント・dryRun だけ）', run: testW13, manual: true },
         /* ★v1.7.0: v2.8.3（参照されなくなったコメント配列の破棄）。
            🔴 いずれも manual。動画の取得に数分かかるため「すべて実行」からは外す
               （外さないと ▶ すべて実行 の判定数が版をまたいで比較できなくなる）。 */

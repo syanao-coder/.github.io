@@ -1221,7 +1221,9 @@
     const cfg = cfgFromHtml(html) || cfgFromPage();
     if (!input || !params) {
       let reason = '';
-      if (ap) { const inner = ap[Object.keys(ap)[0]] || {}; reason = plainText(inner.message) || plainText(inner.text); }
+      /* ★v2.20.2（アドオン 2.18.1）: チャンネルの無いアカウントは、文面が空でチャンネルの作成への案内だけが入る */
+      if (ap && histFind(ap, 'channelCreationFormEndpoint')) reason = 'YouTube のチャンネルがないので投稿できません。YouTube で作ってから 🔄 を押してください';
+      else if (ap) { const inner = ap[Object.keys(ap)[0]] || {}; reason = plainText(inner.message) || plainText(inner.text); }
       if (!reason) reason = ap ? 'この配信には今は投稿できません' : 'ログインしていないか、この配信には投稿できません';
       return { canPost: false, reason: reason.slice(0, 200), cfg: cfg };
     }
