@@ -945,7 +945,7 @@
              { state:'addonInfo', version:'x.y.z' }
            を自己申告してくる。一定時間届かなければ「アドオン未検出」。
            ============================================================ */
-        const APP_VERSION = '2.20.2';
+        const APP_VERSION = '2.20.3';
         /* ★v2.8.8: このページが必要とするアドオンの版数。
            🔴 アドオンの .js を1バイトでも変えた版でだけ上げる。それ以外は据え置く
               （アドオンを触らない版で再登録させないため）。
@@ -1029,7 +1029,8 @@
                 return null;
             }
             if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
-            const match = trimmed.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+            /* ★v2.20.3: youtube.com/live/<ID>（ライブとそのアーカイブの共有の形）も受け付ける。/@チャンネル/live は ID が無いので null のまま */
+            const match = trimmed.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|live\/|watch\?v=|\&v=)([^#\&\?]*).*/);
             return (match && match[2].length === 11) ? match[2] : null;
         }
 
@@ -1274,7 +1275,11 @@
             window.postMessage({ type: 'SYNC_CMD', action: action, value: value }, '*');
         }
         window.addEventListener('message', (event) => {
-            if (event.data && event.data.type === 'EXTERNAL_SYNC_EVENT') {
+            /* ★v2.20.3: 🔴 EXTERNAL_SYNC_EVENT は同じ窓から来たものだけ受ける。
+               アドオン（content_controller.js）は同じ窓へ window.postMessage で送るので通る。
+               送り主を見ないと、このページを開いた・埋め込んだ別のサイトが題名などを送り込めた（点検 2026-12-22）。
+               SYNC_EMBED_* は下で送り主のオリジンを見るので、ここでは止めない。 */
+            if (event.data && event.data.type === 'EXTERNAL_SYNC_EVENT' && event.source === window) {
                 const newState = event.data.state;
 
                 /* 【修正】旧実装は EXTERNAL_SYNC_EVENT を受信しただけで
@@ -1920,6 +1925,10 @@
            🔴 ❌ v2.4.1（欠番）は消さないこと。番号を再利用しないための記録である。
            ------------------------------------------------------------ */
         const APP_HISTORY = [
+            { v: '2.20.3', d: '2026-12-22', t: [
+                '外部のサイトから送られた題名などを受け付けないようにし、履歴の題名に「\\」が付いたり記号が崩れたりしないようにした',
+                'マイリストを読み込んだあとに枠を足すと別の枠の動画が置き換わる不具合と、読み込んだ内容が開き直すと元に戻る不具合を直した',
+                'youtube.com/live/… の URL を読み込めるようにした'] },
             { v: '2.20.2', d: '2026-12-20', t: [
                 'YouTube のチャンネルがないアカウントで配信中のライブに投稿できないとき、その理由（チャンネルを作ると投稿できること）を表示するようにした。🔴 アドオン 2.18.1 が要る'] },
             { v: '2.20.1', d: '2026-11-04', t: [
@@ -3064,7 +3073,9 @@
                     '<button onclick="clearVideoHistory(\'' + cardId + '\')" style="background:transparent; border:none; color:#ff4757; font-size:0.7rem; cursor:pointer; margin-left:6px;">履歴消去</button></span>' +
                 '</div><div style="display:flex; gap:8px; overflow-x:auto; width:100%; padding-bottom:4px; scrollbar-width: thin;">';
             history.forEach(item => {
-                const safeTitle = escapeJsString(item.title);
+                /* ★v2.20.3: 🔴 題名は HTML の文字として逃がす（escapeJsString は JS の文字列用で < を逃がさず、' に \ が付いた）。
+                   onclick の中の URL は JS の文字列なので escapeJsString のまま。 */
+                const safeTitle = escapeHtmlAttr(item.title);
                 const safeUrl = escapeJsString(item.url || item.title);
                 const thumbSrc = item.thumbnail || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='68' viewBox='0 0 120 68'><rect width='100%' height='100%' fill='%23222'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%23666' font-size='10'>Local</text></svg>";
                 /* ★v2.8.11: ローカル動画の履歴は、押すとそのまま「ファイルを選択」と同じ選択画面を開く（2026-10-02 利用者要望）。
@@ -3305,7 +3316,7 @@
             let html = '<div style="width:100%; height:100%; overflow-y:auto; background:#121218; box-sizing:border-box; padding:12px;">' +
                 '<div style="font-size:0.8rem; color:#00ffcc; margin-bottom:8px;">アドオンから取得した候補</div>';
             items.forEach(function(item) {
-                const safeTitle = escapeJsString(item.title || '');
+                const safeTitle = escapeHtmlAttr(item.title || '');   /* ★v2.20.3: HTML の文字として逃がす */
                 const safeUrl = escapeJsString(item.url || '');
                 if (!safeUrl) return;
                 html += '<div style="display:flex; align-items:center; gap:8px; padding:6px; border-bottom:1px solid #262630; cursor:pointer;" ' +
@@ -3405,8 +3416,18 @@
                 activeCardIds.push(p.cardId);
                 restorePlayerCardFromState(p);
             });
+            /* ★v2.20.3: 🔴 保存されていた枠 ID（例 card_4）でそのまま作るので、採番をその番号まで進める。
+               進めないと、このあと ＋ で足した枠が同じ ID になり、URL を入れると別の枠の動画が置き換わった（点検 2026-12-22）。 */
+            activeCardIds.forEach(function (id) {
+                const m = /^card_(\d+)$/.exec(id);
+                if (m) uniqueCardIdCounter = Math.max(uniqueCardIdCounter, parseInt(m[1], 10));
+            });
             updateCardOrder(); updateLayout(); updateChatLayout(); updateSkipDisplays(); checkLocalVideoExists();
             loadSlotSettings();   /* ★v2.18.1: 枠 ID が作り直されたので、番号で保存した音量・高音を抑えるを当て直す */
+            /* ★v2.20.3: 🔴 保存URL（sync_url_<番号>）を読み込んだ並びで書き直す。
+               restorePlayerCardFromState() は sync_url_<cardId> にしか書かないので、何もせず開き直すと読み込む前の枠に戻った
+               （get-protocol-spec 11節 持ち越し6 の実害）。loadSlotSettings() の後に呼ぶ（中で saveSlotSettings() が走る）。 */
+            resaveUrlsBasedOnOrder();
             setTimeout(() => {
                 updateMasterOptions();
                 const select = document.getElementById('syncMasterSelect');
@@ -3490,7 +3511,7 @@
                     }
                 });
             } else if (p.type === 'local') {
-                const safeTitle = escapeJsString(p.title);
+                const safeTitle = escapeHtmlAttr(p.title);   /* ★v2.20.3: HTML の文字として逃がす（' に \ が付いた） */
                 document.getElementById('title_' + p.cardId).innerText = '[再選択待ち] ' + p.title;
                 const container = document.getElementById('playerContainer_' + p.cardId);
                 container.innerHTML = '<div class="placeholder-box" style="border-color:#ff4757;">' +

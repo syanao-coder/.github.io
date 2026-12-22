@@ -5,7 +5,7 @@ description: "自動デバッグ基盤 debug_suite.js の仕様・全判定（D-
 
 # 自動デバッグ基盤 仕様書（`debug_suite.js` / 統合テスト用紙）
 
-最終更新: 2026-12-20 / `debug_suite.js` **v1.32.0** / 統合テスト用紙は廃止（`answer_form.html` v2.0.0 は廃止）
+最終更新: 2026-12-22 / `debug_suite.js` **v1.33.0** / 統合テスト用紙は廃止（`answer_form.html` v2.0.0 は廃止）
 
 ⚠️ **スキルは7本**（`/get-mgmt-guide` が 2026-09-06 に新設された）。設置・確認の対象数に注意。
 
@@ -855,6 +855,20 @@ v2.8.2 の欠落は、**これがあれば提出前に気づけた。**
 - 🔴 **アドオンの版数を完全一致で見る PC を書かない**（`D-W12` が次の版で判定不能になるところだった）。`verAtLeast()` を使う。
 - 版数連動の固定値: `EXPECT_APP_VERSION` 2.20.2 / `EXPECT_ADDON_REQUIRED` 2.18.1 / `D-N3` **64** / `VERSION_FOCUS` = `D-V1` → `D-V2` → `D-L12` → `D-L13`。
 - 実機: 2026-12-20（Linux 版 Floorp）🎯 4本・`--all` 23本・`D-W13`・`D-W9`・`D-W11`・`D-W12` 合格。
+
+## 9-B-24. v2.20.3 の判定 ★v1.33.0
+
+| ID | 内容 | 要るもの |
+| :--- | :--- | :--- |
+| `D-O1` | A側だけ・利用者の枠に触らない。`addOrFillVideoSlot` / `loadHistoryYt` / `deleteVideoHistoryItem` を差し替えて数える。🔴 **同じ窓の中の iframe に script 要素を置いてそこから** `addYoutubeVideo`（題名に `<img src=data:,x onerror=…>`）と `addonInfo` を送る → 受けない・版数が変わらない・目印が立たない。PC: 目印の仕掛けが効く（HTML として入れると立つ）／見張りが `event.source !== window` で2件を見た／同じ窓から送った `addYoutubeVideo` は届く。🕒 の履歴（`'`・`"`・`<b>`・`&`・目印を含む題名）を仮の箱に描いて、文字のまま・要素を作らない・目印が立たない・タイルと ✕ が元の URL（`&t=5s` を含む）を渡す。取得した候補（`showScrapedResults`・仮の `playerContainer_dbgO1`）も文字のまま。**11判定（PC 5）**。後始末（差し替え・iframe・仮の箱・履歴・見せ方・版数） | なし |
+| `D-O2` | 純関数。`getYouTubeId` が `/live/<ID>`（`?si=` あり・なし・`m.`）を受け付け、`/@x/live` と `shorts` は null、既存の形（`youtu.be?si&t`・`m.` の `app=desktop&v=`・`&t=90s`・`embed/`・11文字）は今までどおり。`buildVideoKey` も同じ ID。**12判定（PC 1）** | なし |
+| `D-B7` | 🔴 **枠を作り直す（manual・🎯 の最後）**。今の枠を `getNewSessionState` で退避 → 枠 ID が `card_<採番+1>`〜`<+3>` のマイリスト（YouTube・ローカル・YouTube）を `loadSession` で読む → 保存URLが `1:… \| 3:…`・ローカルの題名が文字のまま（`<b>` を作らない）→ ＋ → 足した枠の ID・画面の枠の ID が重ならない・URL 欄は1つでその枠の中。PC: 読み込む枠に ＋ で次に振られる ID がある（不具合が起きる条件）。後始末で `loadSession(退避)`・保存URL・`sync_card_comp` / `sync_card_volume` を元へ。**7判定（PC 3）** | 枠を作り直す |
+
+- 変異: 修正前の版（v2.20.2）→ `D-O1` 4/11・`D-O2` 8/12・`D-B7` 1/7。送り主を見ない版 → `D-O1` 9/11。採番を進めない版 → `D-B7` 4/7。保存URLを書き直さない版 → `D-B7` 6/7。いずれも PC はすべて成立（判定不能ではない）。
+- 🔴 判定の作りで踏んだこと（2件）: ①`D-B7` の枠 ID を「採番 + 11〜13」にしていたので、採番を進めない版でも ＋ の枠（採番 + 1）とぶつからず合格した → 次に振られる ID を含めて PC にした。②目印に `"` を使ったので、修正前の版では `escapeJsString` が `&quot;` にして `onerror` が文字列だけの式になり、目印が立たなかった → 引用符なしの形にした。
+- 🔴 送り主を別の窓にするには iframe の中で script を動かす。上の窓から `iframe.contentWindow.parent.postMessage` を呼んでも送り主は上の窓のまま。
+- 版数連動の固定値: `EXPECT_APP_VERSION` 2.20.3 / `EXPECT_ADDON_REQUIRED` 2.18.1 / `D-N3` **65** / `VERSION_FOCUS` = `D-V1` → `D-V2` → `D-O1` → `D-O2` → `D-B7`。
+- 実機: 2026-12-22（Linux 版 Floorp・`--local`）🎯 5本・`--all` 25本・`D-W1`・`D-W2`・`D-C1`・`D-F1`・`D-Z2`・`D-B1`・`D-B6`・`D-Y4`・`D-A9` 合格。`D-P1` は http の項目だけ不合格（`--local` では必ず落ちる）。
 
 ### 9-B-14-1. スパイクの計測コード（版数を切らない ─ `/get-dev-workflow` 3-1-2節）
 
