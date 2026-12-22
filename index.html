@@ -911,7 +911,7 @@
         <button id="lockControllerBtn" class="lock-btn" onclick="toggleControllerLock()" title="コントローラーを常に表示 (ロック)">🔓</button>
         <div class="sync-timer-container">
             <div class="sync-timer" id="mainTimer" onclick="editTimer()" title="クリックで手動入力(全動画をその時間へ同期)">00:00:00</div>
-            <input type="text" id="timerInput" class="sync-timer-input" onblur="finishEditTimer()" onkeydown="if(event.key==='Enter')finishEditTimer()">
+            <input type="text" id="timerInput" class="sync-timer-input" onblur="finishEditTimer()" onkeydown="timerInputKey(event)">
             <button class="timer-reset-btn" onclick="resetGlobalTimer()" title="タイマーを0にリセット (全動画同期)">↺</button>
             <button class="timer-reset-btn" id="requestExternalTimeBtn" onclick="requestExternalTime()" title="現在の外部動画の時間を取得してタイマーに同期" style="margin-left:2px;">⏱</button>
         </div>
@@ -1437,6 +1437,10 @@
         let meterLevels = {};            // cardId → { db, speechDb, state, why, at, latencyMs, volume, loud, hist }
         let meterNoAttach = {};          // cardId → 付け替えをやめた動画のキー（同じ動画の間は付けない）
         let meterReloadSeek = {};        // cardId → 読み直したあと移る位置（秒）
+        /* ★v2.20.4: 🔄（reloadPlayer）の戻り先。resetPlayerDiagnostics からも触るので、ここ（先頭の変数の並び）で宣言する。 */
+        let reloadResume = {};   // cardId → { sec: 秒 or null（位置を当てない）, at: performance.now(), playing, key }
+        let reloadCatchUp = {};  // cardId → 同上 ＋ { tries }。読み直したあと再生が始まるたび、離れた分を詰める（3回まで）
+        let reloadCatchUpLog = [];   // 詰め終えたときの記録（回数・残ったずれ）。debug_suite が読む
         let meterBrokenLog = [];         // debug_suite 用
         let meterSendLog = [];           // debug_suite 用（直近に送った指示）
         let meterUiTimer = null;
@@ -2625,6 +2629,7 @@
             delete playerErrorCode[cardId];
             delete playerStateLog[cardId];
             delete playerReadyDone[cardId];
+            delete reloadCatchUp[cardId];   // ★v2.20.4: 前の動画の詰め直しを次の動画に持ち越さない
             hidePlayerNotice(cardId);
         }
 
@@ -2791,6 +2796,19 @@
                             document.getElementById('playlistPrev_' + cardId).style.display = 'inline-block';
                             document.getElementById('playlistNext_' + cardId).style.display = 'inline-block';
                         }
+                        /* ★v2.20.4: 🔄 で読み直した枠は、読み直す前の位置と全体の再生の状態へ戻す */
+                        const rr = reloadResume[cardId];
+                        delete reloadResume[cardId];
+                        if (rr && rr.key === (cardVideoKeys[cardId] || null) && performance.now() - rr.at < RELOAD_RESUME_MAX_MS) {
+                            try {
+                                if (rr.sec !== null) event.target.seekTo(rr.sec + reloadElapsedSec(rr), true);
+                                if (isPlayingNow()) {
+                                    event.target.playVideo();
+                                    if (rr.sec !== null) { rr.tries = 0; reloadCatchUp[cardId] = rr; }
+                                }
+                                else if (rr.sec !== null) event.target.pauseVideo();   // 🔴 頭出し（5）からの seekTo は再生を始めるので止める
+                            } catch (e) { }
+                        }
                         /* ★v2.12.0: 音量メーターの付け替えが壊れて読み直した枠は、元の位置へ戻す */
                         if (meterReloadSeek[cardId] !== undefined) {
                             const sec = meterReloadSeek[cardId];
@@ -2799,7 +2817,7 @@
                         }
                     },
                     'onError': (event) => { handlePlayerError(cardId, event.data); },
-                    'onStateChange': (event) => { notePlayerState(cardId, event.data); }
+                    'onStateChange': (event) => { notePlayerState(cardId, event.data); if (event.data === 1) reloadCatchUpOnPlay(cardId, event.target); }
                 }
             });
             /* ★v2.8.3: 前の動画のコメントを、参照が無くなっていれば止めて捨てる。 */
@@ -4034,14 +4052,71 @@
             const extBtn = document.getElementById('requestExternalTimeBtn');
             if (extBtn) extBtn.style.display = hasLocal ? 'none' : 'flex';
         }
-        function reloadPlayer(cardId) {
-            const lv = document.getElementById('localVideo_' + cardId);
-            if (lv && lv.src) {
-                lv.load();
-                if (isPlayingRequest) lv.play().catch(e=>{});
+        /* ★v2.20.4: 🔄 で読み直した枠を、読み直す前の位置と全体の再生の状態へ戻す（点検 #8）。
+           v2.20.3 までは YouTube の枠は頭出しで止まり、ローカル動画は頭から（速度も 1.0 に戻った）。
+           🔴 再生中は読み直しにかかった時間ぶん先へ当てる（ほかの枠はその間も進んでいる）。
+           🔴 カウントダウン中は isPlayingRequest が立っていても再生中とみなさない。 */
+        const RELOAD_RESUME_MAX_MS = 30000;   // これより古い控えは使わない（読み直しが失敗したまま別の動画を読んだとき）
+        const RELOAD_CATCHUP_MIN_SEC = 0.3;   // これ以上離れていたら詰める
+        const RELOAD_CATCHUP_TRIES = 3;       // 詰め直しは3回まで（回線が遅いと1回では届かない ─ 2026-12-23 実測 -2.16秒）
+        const RELOAD_CATCHUP_WINDOW_MS = 20000;   // 読み直してからこの間だけ詰める
+        function isPlayingNow() { return isPlayingRequest && !countdownInterval; }
+        function reloadElapsedSec(r) {
+            return (r.playing && isPlayingNow()) ? (performance.now() - r.at) / 1000 * currentPlaybackSpeed : 0;
+        }
+        /* YouTube の枠の戻り先。ライブ・再生リストの別の項目は null（位置を当てない）。 */
+        function ytResumeSec(cardId, player) {
+            if (isLiveCard(cardId)) return null;
+            let t = NaN, vid = '';
+            try { t = player.getCurrentTime(); } catch (e) { }
+            try { const d = player.getVideoData(); vid = (d && d.video_id) || ''; } catch (e) { }
+            const url = cardUrls[cardId] || localStorage.getItem('sync_url_' + cardId) || '';
+            if (getPlaylistId(url) && vid && vid !== getYouTubeId(url, true)) return null;   // 読み直すと最初の項目に戻る
+            return (typeof t === 'number' && isFinite(t) && t > 0) ? t : globalCurrentTime;
+        }
+        /* 読み直したあと再生が始まるたび（状態1）に、本来いるはずの位置から 0.3秒より離れていれば詰める（3回まで）。
+           🔴 読み込みの間（状態 -1 / 3）もほかの枠は進むので、onReady で当てた位置からは 1秒ほど遅れる（2026-12-23 実測 1.2秒）。
+           先へ当てる量はシークから再生までの遅れ（YT_PLAY_LEAD_MS）。回線が遅い回は 1回では届かなかった（同 -2.16秒）ので繰り返す。
+           🔴 先へ当てる量に「直前のシークから再生までにかかった時間」を使うと、最初の読み込みの長い待ちを引きずって
+              毎回 0.4〜0.5秒 先へ行きすぎた（同・3回の実測）。足りない分は繰り返しで詰める方が揃う。 */
+        function reloadCatchUpOnPlay(cardId, player) {
+            const r = reloadCatchUp[cardId];
+            if (!r) return;
+            const now = performance.now();
+            if (!isPlayingNow() || now - r.at > RELOAD_CATCHUP_WINDOW_MS) { delete reloadCatchUp[cardId]; return; }
+            let cur = NaN;
+            try { cur = player.getCurrentTime(); } catch (e) { }
+            const exp = r.sec + reloadElapsedSec(r);
+            if (!isFinite(cur) || Math.abs(exp - cur) <= RELOAD_CATCHUP_MIN_SEC || r.tries >= RELOAD_CATCHUP_TRIES) {
+                r.result = { tries: r.tries, gap: isFinite(cur) ? Math.round((cur - exp) * 100) / 100 : null };
+                reloadCatchUpLog.push({ cardId: cardId, at: Date.now(), tries: r.tries, gap: r.result.gap });
+                if (reloadCatchUpLog.length > 20) reloadCatchUpLog.shift();
+                delete reloadCatchUp[cardId];
                 return;
             }
-            if (ytPlayers[cardId]) loadSingleYT(cardId);
+            r.tries++;
+            try { player.seekTo(exp + YT_PLAY_LEAD_MS / 1000 * currentPlaybackSpeed, true); } catch (e) { delete reloadCatchUp[cardId]; }
+        }
+        function reloadPlayer(cardId) {
+            const r = { sec: null, at: performance.now(), playing: isPlayingNow(), key: cardVideoKeys[cardId] || null };
+            const lv = document.getElementById('localVideo_' + cardId);
+            if (lv && lv.src) {
+                r.sec = lv.currentTime || 0;
+                lv.load();
+                lv.playbackRate = currentPlaybackSpeed;   // 🔴 load() は速度を既定（1.0）へ戻す
+                lv.addEventListener('loadedmetadata', function () {
+                    let sec = r.sec + reloadElapsedSec(r);
+                    if (isFinite(lv.duration)) sec = Math.min(sec, lv.duration);
+                    try { lv.currentTime = sec; } catch (e) { }
+                    lv.playbackRate = currentPlaybackSpeed;
+                }, { once: true });
+                if (r.playing) lv.play().catch(e=>{});
+                return;
+            }
+            if (!ytPlayers[cardId]) return;
+            r.sec = ytResumeSec(cardId, ytPlayers[cardId]);
+            reloadResume[cardId] = r;
+            loadSingleYT(cardId);
         }
         function resetPlayer(cardId) {
             const needsConfirm = document.getElementById('confirmReset').checked;
@@ -7744,40 +7819,57 @@
             }
         }
 
+        /* ★v2.20.4: 編集を始めたときの値。何も変えずに離れたら（onblur）・Enter しても、どの枠もシークしない（点検 #7）。
+           🔴 入力欄の値は編集を始めた時刻（秒は切り捨て）で止まっている。v2.20.3 までは離れただけで
+              全枠がその時刻へ戻り、枠ごとのずれ（枠の中で手でずらした分）も消えた。 */
+        let timerEditOrig = '';
         function editTimer() {
             isEditingTimer = true;
             const display = document.getElementById('mainTimer');
             const input = document.getElementById('timerInput');
             input.value = display.innerText.split(' / ')[0];
+            timerEditOrig = input.value;
             display.style.display = 'none'; input.style.display = 'inline-block'; input.focus();
         }
-        function finishEditTimer() {
+        /* ★v2.20.4: 入力を秒に直す。時刻として読めなければ null（空・abc を 0 秒へのシークにしない）。
+           全角の数字・コロン（１：２３）も受ける。形は 秒 / 分:秒 / 時:分:秒（小数可）。 */
+        function parseTimerInput(text) {
+            const v = String(text == null ? '' : text).normalize('NFKC').replace(/\s+/g, '');
+            if (!/^\d+(\.\d+)?(:\d+(\.\d+)?){0,2}$/.test(v)) return null;
+            const parts = v.split(':').reverse();
+            let sec = 0;
+            for (let i = 0; i < parts.length; i++) sec += parseFloat(parts[i]) * Math.pow(60, i);
+            return isFinite(sec) ? Math.max(0, sec) : null;
+        }
+        function timerInputKey(ev) {
+            if (ev.isComposing || ev.keyCode === 229) return;   // 🔴 変換中の Enter（確定）では決めない
+            if (ev.key === 'Enter') finishEditTimer();
+            else if (ev.key === 'Escape') finishEditTimer(true);
+        }
+        /* cancel: Esc。値が変わっていない・読めないときも何もしない（表示を戻すだけ）。 */
+        function finishEditTimer(cancel) {
             if (!isEditingTimer) return;
             isEditingTimer = false;
             const display = document.getElementById('mainTimer');
             const input = document.getElementById('timerInput');
-            const parts = input.value.split(':').reverse();
-            let sec = 0;
-            if (parts[0]) sec += parseFloat(parts[0]) || 0;
-            if (parts[1]) sec += (parseFloat(parts[1]) || 0) * 60;
-            if (parts[2]) sec += (parseFloat(parts[2]) || 0) * 3600;
-            globalCurrentTime = Math.max(0, sec);
-            broadcastSyncCommand('seekTo', globalCurrentTime);
-            document.querySelectorAll('.custom-local-video').forEach(v => { v.currentTime = globalCurrentTime; });
+            const text = input.value;
+            display.style.display = 'inline-block'; input.style.display = 'none';
+            const sec = (cancel === true || text.trim() === timerEditOrig.trim()) ? null : parseTimerInput(text);
+            if (sec !== null) seekAllTo(sec);
+            updateTimerDisplay();
+        }
+        /* ★v2.20.4: 全枠を同じ時刻へ（タイマー欄・↺）。中身は v2.20.3 までの2か所と同じ。 */
+        function seekAllTo(sec) {
+            globalCurrentTime = sec;
+            broadcastSyncCommand('seekTo', sec);
+            document.querySelectorAll('.custom-local-video').forEach(v => { v.currentTime = sec; });
             Object.entries(ytPlayers).forEach(([id, player]) => {
-                if (isLiveCard(id)) return;   /* 🔴 v2.8.0: ライブ枠は絶対シークもしない */
-                if (player && typeof player.seekTo === 'function') player.seekTo(globalCurrentTime, true);
+                if (isLiveCard(id)) return;   /* 🔴 v2.8.0: ライブ枠は絶対シークもしない（0 へも戻さない） */
+                if (player && typeof player.seekTo === 'function') player.seekTo(sec, true);
             });
-            display.style.display = 'inline-block'; input.style.display = 'none'; updateTimerDisplay();
         }
         function resetGlobalTimer() {
-            globalCurrentTime = 0;
-            broadcastSyncCommand('seekTo', 0);
-            document.querySelectorAll('.custom-local-video').forEach(v => { v.currentTime = 0; });
-            Object.entries(ytPlayers).forEach(([id, player]) => {
-                if (isLiveCard(id)) return;   /* 🔴 v2.8.0: ライブ枠は 0 へも戻さない */
-                if (player && typeof player.seekTo === 'function') player.seekTo(0, true);
-            });
+            seekAllTo(0);
             updateTimerDisplay();
         }
         function requestExternalTime() { broadcastSyncCommand('requestTime'); }
