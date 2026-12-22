@@ -39,7 +39,7 @@
        ブロック1: 有効化判定
        ====================================================================== */
 
-    var DEBUG_SUITE_VERSION = '1.32.0';   /* 本体の APP_VERSION とは別系統 */
+    var DEBUG_SUITE_VERSION = '1.33.0';   /* 本体の APP_VERSION とは別系統 */
     /* ★v1.4.3: D-V1 の期待値。本体の版を上げたら🔴ここも上げる。
        v1.4.2 では 2.7.4 のまま残っていて、正しい 2.7.5 を不合格と報告した。 */
     var EXPECT_APP_VERSION = '2.20.2';
@@ -48,7 +48,7 @@
           （EXPECT_APP_VERSION / これ / D-N3 の件数）。 */
     var EXPECT_ADDON_REQUIRED = '2.18.1';
     /* ★v1.10.0: 「🎯 この版の回帰」ボタンで流すテスト。版ごとに差し替える（ボタンを版ごとに増やさない）。 */
-    var VERSION_FOCUS = { v: '2.20.2', ids: ['D-V1', 'D-V2', 'D-L12', 'D-L13'] };
+    var VERSION_FOCUS = { v: '2.20.3', ids: ['D-V1', 'D-V2', 'D-O1', 'D-O2', 'D-B7'] };
     var LS_ENABLE = 'sync_debug';        /* '1' のときだけ有効 */
     var LS_RESUME = 'sync_debug_resume'; /* 再読み込みをまたぐテストの引き継ぎ用（一時キー） */
     var RESUME_TTL_MS = 10 * 60 * 1000;  /* 古い引き継ぎは捨てる */
@@ -9870,6 +9870,205 @@
         }
     }
 
+    /* ======================================================================
+       ★v1.33.0 : v2.20.3 の判定（外から届く指示と題名・URL の形・マイリストの読み込み）
+       ==================================================================== */
+
+    /* --- D-O1: 外から届く指示（送り主）と題名の表示 ─ A側だけ・利用者の枠に触らない ----------
+       🔴 送り主を「別の窓」にするには、iframe の中に script 要素を置いてそこから送る。
+          上の窓のスクリプトが iframe.contentWindow.parent.postMessage を呼んでも送り主は上の窓のまま（判定にならない）。
+          見張りで event.source !== window を観測して PC にする（鉄則 #22）。
+       🔴 addOrFillVideoSlot / loadHistoryYt / deleteVideoHistoryItem は差し替えて数えるだけ。履歴・見せ方・版数は元へ戻す。 */
+    async function testO1() {
+        log('  [目的] 別の窓（このページを開いた・埋め込んだサイト）から届く EXTERNAL_SYNC_EVENT を受けないこと。題名を HTML の文字として出すこと（🕒 の履歴・取得した候補）。');
+        var has = (typeof generateHistoryGalleryHTML === 'function' && typeof showScrapedResults === 'function' && typeof addOrFillVideoSlot === 'function');
+        expect('🔴 A側の関数（generateHistoryGalleryHTML / showScrapedResults / addOrFillVideoSlot）がある', has ? 'あり' : '無い', 'あり');
+        if (!has) return;
+        await closeAllMenus();
+        var MARK = '__dbgO1mark';
+        /* 🔴 引用符を使わない（v2.20.2 の escapeJsString は " を &quot; にするので、引用符つきだと onerror が文字列だけの式になり立たない。
+              実際に入り込める形は引用符なし ─ 点検の実機の調査も引用符なしで立った） */
+        var EVIL = '<img src=data:,x onerror=window.' + MARK + '=1>';
+        var origAdd = window.addOrFillVideoSlot, origLoad = window.loadHistoryYt, origDel = window.deleteVideoHistoryItem;
+        var adds = [], loads = [], dels = [], seen = [];
+        var histRaw = null;
+        try { histRaw = localStorage.getItem('sync_video_history'); } catch (e) { }
+        var view0 = histView, av0 = addonVersion, scrape0 = activeScrapeCardId;
+        var frame = null, boxes = [];
+        function spy(ev) { if (ev.data && ev.data.dbgO1) seen.push({ tag: ev.data.dbgO1, same: ev.source === window }); }
+        function fromFrame(msg) {
+            var doc = frame.contentDocument, s = doc.createElement('script');
+            s.textContent = 'parent.postMessage(' + JSON.stringify(msg) + ', "*");';
+            (doc.body || doc.documentElement).appendChild(s);
+        }
+        function hidden() {
+            var b = document.createElement('div');
+            b.style.cssText = 'position:fixed; left:-9999px; top:0; width:600px;';
+            document.body.appendChild(b); boxes.push(b);
+            return b;
+        }
+        try {
+            try { delete window[MARK]; delete window[MARK + 'pc']; } catch (e) { }
+            window.addOrFillVideoSlot = function (url, title) { adds.push({ url: url, title: title }); };
+            window.loadHistoryYt = function (cid, url) { loads.push(url); };
+            window.deleteVideoHistoryItem = function (key) { dels.push(key); };
+            window.addEventListener('message', spy);
+            /* 目印の仕掛けが効くこと（HTML として入れると立つ）*/
+            hidden().innerHTML = '<span>' + EVIL.replace(MARK, MARK + 'pc') + '</span>';
+            await waitFor(function () { return window[MARK + 'pc'] ? 'ok' : null; }, 3000, 50);
+            pc('🔴 目印の仕掛けが効く（HTML として入れると onerror で立つ）', function () { return window[MARK + 'pc'] ? '立った' : false; });
+            /* 別の窓から送る */
+            frame = document.createElement('iframe');
+            frame.style.cssText = 'position:fixed; left:-9999px; top:0; width:10px; height:10px;';
+            document.body.appendChild(frame);
+            await waitFor(function () { return (frame.contentDocument && (frame.contentDocument.body || frame.contentDocument.documentElement)) ? 'ok' : null; }, 3000, 50);
+            fromFrame({ type: 'EXTERNAL_SYNC_EVENT', state: 'addYoutubeVideo', url: 'https://www.youtube.com/watch?v=dbgO1aaaaaa', title: 'dbgO1 ' + EVIL, dbgO1: 'frame-add' });
+            fromFrame({ type: 'EXTERNAL_SYNC_EVENT', state: 'addonInfo', version: '0.0.1-dbgO1', dbgO1: 'frame-info' });
+            var fr = await waitFor(function () { var f = seen.filter(function (x) { return x.tag.indexOf('frame-') === 0; }); return f.length >= 2 ? f : null; }, 3000, 50);
+            await wait(300);
+            var fl = seen.filter(function (x) { return x.tag.indexOf('frame-') === 0; });
+            note('見張りが見た別の窓からの送信（件数 / 送り主が同じ窓か）', fl.length + ' / ' + fl.map(function (x) { return x.same; }).join(','));
+            pc('🔴 iframe から送ったものが別の窓（event.source ≠ window）として届いた', function () { return (fr.ok && fl.length === 2 && fl.every(function (x) { return !x.same; })) ? '2件・別の窓' : false; });
+            expect('🔴 別の窓からの addYoutubeVideo を受けない（枠に入れる処理が呼ばれた回数）', String(adds.length), '0');
+            expect('🔴 別の窓からの addonInfo で版数が変わらない', String(addonVersion) === String(av0) ? 'ok' : String(addonVersion), 'ok');
+            expect('🔴 目印が立たない（別の窓からの題名）', window[MARK] ? '立った' : 'ok', 'ok');
+            /* 同じ窓からは届く（受け口は生きている）*/
+            adds = [];
+            window.postMessage({ type: 'EXTERNAL_SYNC_EVENT', state: 'addYoutubeVideo', url: 'https://www.youtube.com/watch?v=dbgO1bbbbbb', title: 'dbgO1 同じ窓', dbgO1: 'self-add' }, '*');
+            await waitFor(function () { return adds.length ? 'ok' : null; }, 3000, 50);
+            pc('同じ窓から送った addYoutubeVideo は届く（アドオンの経路と同じ）', function () { return (adds.length === 1 && adds[0].title === 'dbgO1 同じ窓') ? '届いた' : false; });
+            /* 🕒 の履歴: 題名を文字のまま */
+            var T = 'dbgO1 it\'s "Live" <b>X</b> & Y ' + EVIL;
+            var U = 'https://www.youtube.com/watch?v=cy1VIGFMR-4&t=5s';
+            localStorage.setItem('sync_video_history', JSON.stringify([{ title: T, url: U, thumbnail: '', isLocal: false, timestamp: Date.now() }]));
+            histView = 'tool';
+            var g = hidden();
+            g.innerHTML = generateHistoryGalleryHTML('dbgO1');
+            await wait(300);
+            var ht = g.querySelector('.hist-title');
+            pc('🕒 の履歴のタイルが描かれる（土俵）', function () { return ht ? 'あり' : false; });
+            if (ht) {
+                expect('🔴 🕒 の題名が文字のまま（\\ が付かず、引用符・<b>・& もそのまま）', ht.textContent, T);
+                expect('🔴 題名から要素を作らない（<b> / <img> が無い）', ht.querySelector('*') ? ht.innerHTML.slice(0, 80) : 'ok', 'ok');
+                expect('🔴 目印が立たない（履歴）', window[MARK] ? '立った' : 'ok', 'ok');
+                var tile = g.querySelector('.history-tile');
+                if (tile) tile.click();
+                expect('タイルを押すと元の URL で読む（& を含む）', loads.join(' | '), U);
+                var xb = tile ? tile.querySelector('button') : null;
+                if (xb) xb.click();
+                expect('✕ も元の URL を渡す', dels.join(' | '), U);
+            }
+            /* 取得した候補（youtubeScrapeReport）*/
+            var pcBox = hidden(); pcBox.id = 'playerContainer_dbgO1';
+            showScrapedResults('dbgO1', [{ title: T, url: U }]);
+            var row = pcBox.querySelector('div[onclick] > div');
+            pc('取得した候補が描かれる（土俵）', function () { return row ? 'あり' : false; });
+            if (row) {
+                expect('🔴 取得した候補の題名も文字のまま', row.textContent, T);
+                expect('🔴 目印が立たない（候補）', window[MARK] ? '立った' : 'ok', 'ok');
+            }
+        } finally {
+            window.removeEventListener('message', spy);
+            window.addOrFillVideoSlot = origAdd; window.loadHistoryYt = origLoad; window.deleteVideoHistoryItem = origDel;
+            if (frame && frame.parentNode) frame.parentNode.removeChild(frame);
+            boxes.forEach(function (b) { if (b.parentNode) b.parentNode.removeChild(b); });
+            try { if (histRaw === null) localStorage.removeItem('sync_video_history'); else localStorage.setItem('sync_video_history', histRaw); } catch (e) { }
+            histView = view0; activeScrapeCardId = scrape0;
+            if (String(addonVersion) !== String(av0)) { addonVersion = av0; try { updateVersionBadge(); } catch (e) { } }
+            try { delete window[MARK]; delete window[MARK + 'pc']; } catch (e) { }
+            try { if (typeof refreshHistGalleries === 'function') refreshHistGalleries(); } catch (e) { }
+            note('後始末', '差し替えを戻した・iframe と仮の箱を外した・履歴と見せ方を元へ');
+        }
+    }
+
+    /* --- D-O2: URL の形（/live/ ほか）─ 純関数 ------------------------------------------------ */
+    async function testO2() {
+        log('  [目的] youtube.com/live/<ID>（ライブとそのアーカイブの共有の形）を受け付けること。ほかの形は今までどおり。');
+        var has = (typeof getYouTubeId === 'function' && typeof buildVideoKey === 'function');
+        expect('🔴 getYouTubeId / buildVideoKey がある', has ? 'あり' : '無い', 'あり');
+        if (!has) return;
+        var ID = 'cy1VIGFMR-4';
+        pc('今までの形（watch?v=）は読める（土俵）', function () { return getYouTubeId('https://www.youtube.com/watch?v=' + ID, true) === ID ? 'ok' : false; });
+        [
+            ['🔴 /live/<ID>?si=…', 'https://www.youtube.com/live/' + ID + '?si=abc', ID],
+            ['🔴 /live/<ID>', 'https://www.youtube.com/live/' + ID, ID],
+            ['🔴 m.youtube.com/live/<ID>?feature=share', 'https://m.youtube.com/live/' + ID + '?feature=share', ID],
+            ['/@チャンネル/live（ID が無い）は受け付けない', 'https://www.youtube.com/@dbgO2/live', 'null'],
+            ['youtu.be/<ID>?si=…&t=90', 'https://youtu.be/' + ID + '?si=abc&t=90', ID],
+            ['m.youtube.com/watch?app=desktop&v=<ID>', 'https://m.youtube.com/watch?app=desktop&v=' + ID, ID],
+            ['watch?v=<ID>&t=90s', 'https://www.youtube.com/watch?v=' + ID + '&t=90s', ID],
+            ['youtube.com/embed/<ID>', 'youtube.com/embed/' + ID, ID],
+            ['11文字の ID だけ', ID, ID],
+            ['shorts は受け付けない', 'https://www.youtube.com/shorts/' + ID, 'null']
+        ].forEach(function (c) { expect(c[0], String(getYouTubeId(c[1], true)), c[2]); });
+        expect('🔴 重複の判定（buildVideoKey）も /live/ を同じ動画として扱う', String(buildVideoKey('https://www.youtube.com/live/' + ID + '?si=abc')), ID);
+    }
+
+    /* --- D-B7: マイリストを読み込んだあと（枠の番号・保存URL・ローカルの題名）─ A側・🔴 枠を作り直す ----
+       🔴 今の枠は getNewSessionState で退避し、最後に loadSession で読み直す（動画は読み直しになる）。保存URL・枠ごとの設定も元へ。
+       🔴 PC: 読み込む枠に ＋ で次に振られる ID がある（v2.20.2 までは、ここで ＋ を押すと同じ ID ができた）。 */
+    async function testB7() {
+        log('  [目的] マイリストを読み込んだあと ＋ で足した枠の ID が重ならないこと。保存URLが読み込んだ並びになる（開き直しても戻らない）こと。ローカル動画の題名を文字のまま出すこと。🔴 今の枠を作り直します（最後に元の枠を読み直す）。');
+        var has = (typeof loadSession === 'function' && typeof getNewSessionState === 'function');
+        expect('🔴 loadSession / getNewSessionState がある', has ? 'あり' : '無い', 'あり');
+        if (!has) return;
+        await closeAllMenus();
+        await stopAllIfPlaying();
+        var st0 = getNewSessionState('dbgB7 退避', false);
+        var backup = urlSnapshot(), backupText = urlSnapText(backup);
+        var lsComp = null, lsVol = null;
+        try { lsComp = localStorage.getItem('sync_card_comp'); lsVol = localStorage.getItem('sync_card_volume'); } catch (e) { }
+        var origToggle = window.toggleSessionMenu;
+        var c0 = uniqueCardIdCounter;
+        var U1 = 'https://www.youtube.com/watch?v=cy1VIGFMR-4', U3 = 'https://www.youtube.com/watch?v=M7lc1UVf-VE';
+        var LT = 'dbgB7 it\'s <b>ローカル</b> & "A".mp4';
+        /* 🔴 次に振られる番号（card_<採番+1>）を含める。遠い番号（+11 など）だと、採番を進めない版でも ＋ の枠とぶつからず通ってしまった */
+        var ids = ['card_' + (c0 + 1), 'card_' + (c0 + 2), 'card_' + (c0 + 3)];
+        var fake = JSON.parse(JSON.stringify(st0));
+        fake.name = 'dbgB7'; fake.playerCount = 3; fake.globalTime = 0;
+        fake.players = [
+            { cardId: ids[0], type: 'yt', url: U1, title: 'dbgB7 一', currentTime: 0 },
+            { cardId: ids[1], type: 'local', url: '', title: LT, currentTime: 5 },
+            { cardId: ids[2], type: 'yt', url: U3, title: 'dbgB7 三', currentTime: 0 }
+        ];
+        note('退避した枠（ID / 種類）', st0.players.map(function (p) { return p.cardId + ':' + p.type; }).join(', ') + '（採番 ' + c0 + '）');
+        pc('🔴 読み込む枠に、＋ で次に振られる ID がある（不具合が起きる条件）', function () { return (uniqueCardIdCounter === c0 && ids.indexOf('card_' + (uniqueCardIdCounter + 1)) >= 0) ? ('次は card_' + (uniqueCardIdCounter + 1)) : false; });
+        try {
+            window.toggleSessionMenu = function () { };   /* 読み込みの最後でメニューを閉じる処理は要らない */
+            loadSession(fake);
+            await wait(500);
+            pc('マイリストの3枠を読み込めた（土俵）', function () { return (activeCardIds.join(',') === ids.join(',')) ? activeCardIds.join(',') : false; });
+            expect('🔴 保存URL（sync_url_<番号>）が読み込んだ並びになる（ローカルの2番目は空）', indexUrlText(), '1:' + U1 + ' | 3:' + U3);
+            var lc = document.getElementById('playerContainer_' + ids[1]);
+            var ltext = lc ? lc.textContent : '';
+            expect('🔴 ローカル動画の題名が文字のまま（\\ が付かず、<b> も文字）', ltext.indexOf('「' + LT + '」') >= 0 ? 'ok' : ltext.slice(0, 80), 'ok');
+            expect('🔴 ローカル動画の題名から要素を作らない（<b> が無い）', (lc && lc.querySelector('b')) ? 'b がある' : 'ok', 'ok');
+            changePlayerCount(1);
+            await wait(600);
+            var newId = activeCardIds[activeCardIds.length - 1];
+            note('＋ で足した枠の ID / 採番', newId + ' / ' + uniqueCardIdCounter);
+            pc('＋ で4枠になった', function () { return activeCardIds.length === 4 ? '4枠' : false; });
+            var uniq = activeCardIds.filter(function (x, i, a) { return a.indexOf(x) === i; }).length;
+            expect('🔴 足した枠の ID が読み込んだ枠と重ならない', (uniq === activeCardIds.length && ids.indexOf(newId) < 0) ? 'ok' : activeCardIds.join(','), 'ok');
+            var domIds = Array.prototype.map.call(document.querySelectorAll('#playersGrid .player-card'), function (c) { return c.id; });
+            var domUniq = domIds.filter(function (x, i, a) { return a.indexOf(x) === i; }).length;
+            expect('🔴 画面の枠の ID も重ならない', (domUniq === domIds.length && domIds.length === 4) ? 'ok' : domIds.join(','), 'ok');
+            var inps = document.querySelectorAll('[id="urlInput_' + newId + '"]'), card = document.getElementById(newId);
+            expect('🔴 足した枠の URL 欄は1つで、その枠の中にある', (inps.length === 1 && card && card.contains(inps[0])) ? 'ok' : (inps.length + '個'), 'ok');
+        } finally {
+            try { loadSession(st0); } catch (e) { log('  [⚠] 元の枠の読み直しで例外 … ' + (e && e.message || e)); }
+            window.toggleSessionMenu = origToggle;
+            await wait(500);
+            try {
+                if (lsComp === null) localStorage.removeItem('sync_card_comp'); else localStorage.setItem('sync_card_comp', lsComp);
+                if (lsVol === null) localStorage.removeItem('sync_card_volume'); else localStorage.setItem('sync_card_volume', lsVol);
+            } catch (e) { }
+            try { loadSlotSettings(); sortedCardIds().forEach(function (id) { applyCardVolume(id); }); } catch (e) { }
+            var restored = restoreUrlSnapshot(backup);
+            note('後始末: 枠 / 保存URL / 設定', activeCardIds.length + '枠（' + activeCardIds.join(', ') + '） / ' + (restored === backupText ? '保存URLは元どおり' : '⚠ 差分あり') + ' / sync_card_comp・sync_card_volume を元へ');
+        }
+    }
+
     var TESTS = [
         { id: 'D-X1', name: '基盤の自己診断（純関数）', run: testX1 },
         { id: 'D-X2', name: '記録UIの自動検証（ask / メモ）', run: testX2 },
@@ -9972,6 +10171,10 @@
         { id: 'D-W12', name: '★概要欄とコメント（実機・取得タブ経由で届く・🔴 中身は記録しない）', run: testW12, manual: true },
         /* ★v1.32.0: v2.20.2。チャンネルの無いアカウントとライブが要るので manual。🔴 投稿しない */
         { id: 'D-W13', name: '★チャンネルが無いと投稿できない理由を出す（実機・チャンネルの無いアカウント・dryRun だけ）', run: testW13, manual: true },
+        /* ★v1.33.0: v2.20.3（外から届く指示と題名・URL の形・マイリストの読み込み）。D-B7 は枠を作り直すので manual・🎯 の最後 */
+        { id: 'D-O1', name: '★別の窓から届く指示を受けず、題名を文字のまま出す（🕒 の履歴・取得した候補）', run: testO1 },
+        { id: 'D-O2', name: '★youtube.com/live/<ID> の URL を受け付ける（ほかの形は今までどおり）', run: testO2 },
+        { id: 'D-B7', name: '★マイリストを読み込んだあと枠の ID が重ならず、保存URLも読み込んだ並びになる', run: testB7, manual: true },
         /* ★v1.7.0: v2.8.3（参照されなくなったコメント配列の破棄）。
            🔴 いずれも manual。動画の取得に数分かかるため「すべて実行」からは外す
               （外さないと ▶ すべて実行 の判定数が版をまたいで比較できなくなる）。 */
