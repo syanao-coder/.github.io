@@ -3,6 +3,7 @@
 exclude:
   - addon/
   - tests/
+  - tools/
   - docs/
   - CLAUDE.md
   - README.md

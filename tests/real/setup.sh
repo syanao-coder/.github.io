@@ -26,5 +26,6 @@ if [ ! -d av ]; then
 fi
 [ -f package.json ] || npm init -y >/dev/null
 [ -d node_modules/selenium-webdriver ] || npm i selenium-webdriver
+[ -d node_modules/web-ext ] || npm i web-ext@10.10.0   # アドオンセンターへの提出（tools/amo.js・2026-12-23）
 [ -d profile-base ] || node "$D/make_base.js"
 echo "準備できました: $T"
