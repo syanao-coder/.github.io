@@ -950,7 +950,7 @@
            🔴 アドオンの .js を1バイトでも変えた版でだけ上げる。それ以外は据え置く
               （アドオンを触らない版で再登録させないため）。
            🔴 照合は完全一致のまま。>= や範囲にしない（アドオンを変えた版で古いアドオンが緑になる）。 */
-        const ADDON_REQUIRED_VERSION = '2.18.1';
+        const ADDON_REQUIRED_VERSION = '2.19.0';
         let addonVersion = null;
         /* ★v2.7.0: YouTube の実行許可の有無。true / false / null（未応答）。
            null のあいだはバッジを緑のままにする（判定できないことを異常として出さない）。 */
@@ -1176,8 +1176,27 @@
             setupChatSplitters(); 
             updateSkipDisplays(); 
             startTimerTick();
+            announceControllerReady();   // ★v2.21.0
         }
         function onYouTubeIframeAPIReady() {}
+
+        /* ★v2.21.0（アドオン 2.19.0）: アドオンへ「➕ の動画を受け取れる」を知らせる。
+           YouTube 側の ➕ でツールのタブが無いとき、アドオンはツールを後ろで開き、この合図を待ってから送る。
+           🔴 開いた直後は、保存URLから枠を読む処理（createPlayerCard の 50ms 後）と YouTube の部品（YT.Player）の
+              読み込みが終わっていない。その前に送られると、空き枠を見誤って保存してある枠に重ねるおそれがある。
+           🔴 アドオンの中継（content_controller.js）の読み込みが後になる場合に備え、<html> にも印を付ける。 */
+        const CONTROLLER_READY_WAIT_MS = 10000;   // YT.Player を待つ上限（来なくても合図は出す。アドオン側は 25秒で送る）
+        function announceControllerReady() {
+            const t0 = Date.now();
+            (function check() {
+                const ytOk = !!(window.YT && typeof window.YT.Player === 'function');
+                if (!ytOk && Date.now() - t0 < CONTROLLER_READY_WAIT_MS) { setTimeout(check, 100); return; }
+                setTimeout(function () {
+                    document.documentElement.dataset.syncControllerReady = '1';
+                    window.postMessage({ type: 'CONTROLLER_READY', version: APP_VERSION }, '*');
+                }, 200);
+            })();
+        }
 
         // 枠数表示は「設定メニュー内」と「トップバー」の2箇所にあるため、
         // 片方だけ更新して食い違うことがないよう必ずこの関数経由で更新する。

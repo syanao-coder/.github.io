@@ -108,6 +108,11 @@ if (document.getElementById('playersGrid')) {
       }).catch(() => {});
     }
 
+    // コントローラー ➔ アドオン（➕ の動画を受け取れる）★v2.21.0（アドオン 2.19.0）
+    if (event.data && event.data.type === 'CONTROLLER_READY') {
+      relayControllerReady();
+    }
+
     // コントローラー ➔ YouTubeタブ（➕送信ボタンの処理結果）
     if (event.data && event.data.type === 'CONTROLLER_TO_YOUTUBE') {
       if (event.data.event === 'addVideoResult') {
@@ -121,8 +126,21 @@ if (document.getElementById('playersGrid')) {
     }
   });
 
+  /* ★v2.21.0（アドオン 2.19.0）: A の「➕ の動画を受け取れる」を background.js へ中継する。
+     ➕ でツールのタブを開いたとき、background.js はこれを待ってから送る。
+     🔴 A が先に出して、このスクリプトの読み込みが後になる場合に備え、<html data-sync-controller-ready="1"> も見る。 */
+  function relayControllerReady() {
+    try { chrome.runtime.sendMessage({ type: "CONTROLLER_READY" }).catch(function () {}); } catch (e) { }
+  }
+  if (document.documentElement.dataset.syncControllerReady === '1') relayControllerReady();
+
   // アドオン方向からコントローラーHTML方向への中継（全レシーバー）
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    // ★v2.21.0: ツールのタブかどうかの問い合わせ（➕ でツールを開くかを background.js が決める）
+    if (message && message.type === "CONTROLLER_PING") {
+      sendResponse({ ok: true });
+      return;
+    }
     // 1. 通常のビデオ時間/サイト名報告の中継
     if (message.type === "EXTERNAL_STATE_UPDATE") {
       window.postMessage({
