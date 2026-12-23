@@ -197,6 +197,8 @@ tag は付けない（版の記録は報告書と `get-protocol-spec` 0-3節で�
 
 - 鍵は `~/.config/amo/credentials.env`（600・リポジトリの外）。利用者が `bash tools/amo_setkey.sh` で保存する（入力は画面に出ない）。🔴 **鍵をチャットに貼らせない・中身を表示しない・コマンドラインに載せない**（`amo.js` は環境変数で `web-ext` に渡す）。
 - `web-ext` は `~/work/syanao-github-io-tools/node_modules`（`tests/real/setup.sh` が入れる）。`web-ext` は既存のアドオンの説明へメタデータの上の段を上書きで送るので、`amo.js` は更新内容（`version.release_notes`）だけを渡す。
+- 🔴 **今の配布は unlisted（一覧に載らない署名だけ）**（2026-12-23 の `check`: AMO の版は 2.10.0〜2.18.0 がすべて unlisted・listed の版は無い・アドオンの状態は incomplete）。unlisted は審査（自動の署名）を待ち、署名済みの `.xpi` が `~/work/syanao-github-io-tools/amo-artifacts/` に返る。
+- 発行者は `user:数字:数字` の形。初回は画面の見出しの文字が一緒にコピーされて「Unknown JWT iss」で通らなかった（`amo_setkey.sh` は `user:…` の部分だけを取るように直した）。
 - AMO は同じ版数を二度受け付けない。`check` が「AMO の最新以下」と言ったら版数を上げる（`get-protocol-spec` 0-2節）。
 
 ### 4-4. 🔴 実機テストの環境 ★2026-12-20 新設

@@ -13,6 +13,9 @@ read -rs KEY; echo
 printf 'JWT 秘密鍵を貼り付けて Enter（画面には出ません）: '
 read -rs SECRET; echo
 KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"
+# 見出しなどが一緒にコピーされても user:数字:数字 の部分だけを取る（2026-12-23 初回に見出しの文字が 21 字付いて「Unknown JWT iss」になった）
+K2="$(printf '%s' "$KEY" | grep -oE 'user:[0-9]+:[0-9]+' | head -1 || true)"
+[ -n "$K2" ] && KEY="$K2"
 SECRET="$(printf '%s' "$SECRET" | tr -d '[:space:]')"
 if [ -z "$KEY" ] || [ -z "$SECRET" ]; then echo "✗ どちらかが空でした。保存していません。"; exit 2; fi
 case "$KEY" in user:*) ;; *) echo "⚠ JWT 発行者が user: で始まっていません（発行者と秘密鍵を取り違えていないか確かめてください）。";; esac
