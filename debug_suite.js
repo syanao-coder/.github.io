@@ -39,16 +39,16 @@
        ブロック1: 有効化判定
        ====================================================================== */
 
-    var DEBUG_SUITE_VERSION = '1.33.0';   /* 本体の APP_VERSION とは別系統 */
+    var DEBUG_SUITE_VERSION = '1.34.0';   /* 本体の APP_VERSION とは別系統 */
     /* ★v1.4.3: D-V1 の期待値。本体の版を上げたら🔴ここも上げる。
        v1.4.2 では 2.7.4 のまま残っていて、正しい 2.7.5 を不合格と報告した。 */
-    var EXPECT_APP_VERSION = '2.20.3';
+    var EXPECT_APP_VERSION = '2.20.4';
     /* ★v1.10.0: 本体の ADDON_REQUIRED_VERSION の期待値（v2.8.8 で導入）。
        🔴 アドオンの .js を変えた版でだけ上げる。版数連動の固定値はこれで3か所
           （EXPECT_APP_VERSION / これ / D-N3 の件数）。 */
     var EXPECT_ADDON_REQUIRED = '2.18.1';
     /* ★v1.10.0: 「🎯 この版の回帰」ボタンで流すテスト。版ごとに差し替える（ボタンを版ごとに増やさない）。 */
-    var VERSION_FOCUS = { v: '2.20.3', ids: ['D-V1', 'D-V2', 'D-O1', 'D-O2', 'D-B7'] };
+    var VERSION_FOCUS = { v: '2.20.4', ids: ['D-V1', 'D-V2', 'D-U3', 'D-P6', 'D-P7'] };
     var LS_ENABLE = 'sync_debug';        /* '1' のときだけ有効 */
     var LS_RESUME = 'sync_debug_resume'; /* 再読み込みをまたぐテストの引き継ぎ用（一時キー） */
     var RESUME_TTL_MS = 10 * 60 * 1000;  /* 古い引き継ぎは捨てる */
@@ -2005,13 +2005,13 @@
 
         expect('先頭の版数が APP_VERSION と一致',
             hist && hist.length ? hist[0].v : '(空)', appVersion());
-        /* 🔴 ★v1.33.0: 64 → 65（v2.20.3）。★v1.32.0: 63 → 64（v2.20.2）。★v1.31.1: 62 → 63（v2.20.1）。★v1.31.0: 61 → 62（v2.20.0）。★v1.30.4: 60 → 61（v2.19.4）。★v1.30.3: 59 → 60（v2.19.3）。★v1.30.2: 58 → 59（v2.19.2）。★v1.30.1: 57 → 58（v2.19.1）。★v1.30.0: 56 → 57（v2.19.0）。★v1.29.0: 55 → 56（v2.18.1）。★v1.28.0: 54 → 55（v2.18.0）。★v1.27.0: 53 → 54（v2.17.0）。★v1.26.0: 52 → 53（v2.16.0）。★v1.21.0: 42 → 43（v2.12.1）。★v1.20.0: 41 → 42（v2.12.0）。★v1.19.0: 40 → 41（v2.11.2）。★v1.18.1: 39 → 40（v2.11.1）。★v1.15.0: 35 → 36（v2.8.13）。★v1.14.0: 34 → 35（v2.8.12）。★v1.13.0: 33 → 34（v2.8.11）。★v1.12.0: 32 → 33（v2.8.10）。★v1.11.0: 31 → 32（v2.8.9）。★v1.10.0: 30 → 31（v2.8.8）。★v1.9.0: 29 → 30（v2.8.7 で1件増えた）。★v1.8.1: 28 → 29（v2.8.6）。★v1.8.0: 27 → 28（v2.8.5）。
+        /* 🔴 ★v1.34.0: 65 → 66（v2.20.4）。★v1.33.0: 64 → 65（v2.20.3）。★v1.32.0: 63 → 64（v2.20.2）。★v1.31.1: 62 → 63（v2.20.1）。★v1.31.0: 61 → 62（v2.20.0）。★v1.30.4: 60 → 61（v2.19.4）。★v1.30.3: 59 → 60（v2.19.3）。★v1.30.2: 58 → 59（v2.19.2）。★v1.30.1: 57 → 58（v2.19.1）。★v1.30.0: 56 → 57（v2.19.0）。★v1.29.0: 55 → 56（v2.18.1）。★v1.28.0: 54 → 55（v2.18.0）。★v1.27.0: 53 → 54（v2.17.0）。★v1.26.0: 52 → 53（v2.16.0）。★v1.21.0: 42 → 43（v2.12.1）。★v1.20.0: 41 → 42（v2.12.0）。★v1.19.0: 40 → 41（v2.11.2）。★v1.18.1: 39 → 40（v2.11.1）。★v1.15.0: 35 → 36（v2.8.13）。★v1.14.0: 34 → 35（v2.8.12）。★v1.13.0: 33 → 34（v2.8.11）。★v1.12.0: 32 → 33（v2.8.10）。★v1.11.0: 31 → 32（v2.8.9）。★v1.10.0: 30 → 31（v2.8.8）。★v1.9.0: 29 → 30（v2.8.7 で1件増えた）。★v1.8.1: 28 → 29（v2.8.6）。★v1.8.0: 27 → 28（v2.8.5）。
            v1.7.0 は本体の APP_HISTORY に足しておきながらこの固定値を上げ忘れ、
            正しい 26 件を不合格として報告した（2026-08-31 実測）。
            ⚠️ 本体の版を上げたら、基盤側の固定値を必ず「機械で」洗うこと。
               2026-09-07 に洗った結果、版数連動の固定値は
               EXPECT_APP_VERSION と この件数 の2か所だけだった。 */
-        expect('配列の件数', hist ? hist.length : 0, 65);
+        expect('配列の件数', hist ? hist.length : 0, 66);
         expect('描画された行数が配列と一致',
             document.querySelectorAll('#historyBody .history-entry').length, hist ? hist.length : -1);
         expect('❌ v2.4.1（欠番）の行がある',
@@ -10069,6 +10069,254 @@
         }
     }
 
+    /* ======================================================================
+       ★v1.34.0（v2.20.4）: タイマー欄の編集・🔄 の読み直し（点検 #7・#8）
+       ====================================================================== */
+
+    /* --- D-U3: タイマー欄の編集 --------------------------------------------
+       何も変えずに離れる・Enter・Esc・読めない値ではどの枠もシークしない。値を変えたら全枠をその時刻へ。
+       🔴 利用者の枠に触らない: YouTube のプレイヤーは ytPlayers から外して最後に戻す。
+          ローカル動画は custom-local-video の印を一時的に外す。外部への送信は差し替えて数える。 */
+    async function testU3() {
+        log('  [目的] タイマー欄を押して何も変えずに離れたとき・Enter・Esc・読めない値では、どの枠もシークしないこと。値を変えたら今までどおり全枠をその時刻へ動かすこと。');
+        var has = (typeof editTimer === 'function' && typeof finishEditTimer === 'function');
+        expect('editTimer / finishEditTimer がある', has ? 'あり' : '無い', 'あり');
+        if (!has) return;
+        await closeAllMenus();
+        await stopAllIfPlaying();
+        var display = document.getElementById('mainTimer');
+        var input = document.getElementById('timerInput');
+        var g0 = globalCurrentTime;
+        var stash = {}, locals = [], calls = [], bc = [];
+        var origBc = window.broadcastSyncCommand;
+        var FAKE = 'dbgU3';
+        var fake = {
+            seekTo: function (s) { calls.push(Math.round(s * 10) / 10); },
+            getCurrentTime: function () { return 0; }, getPlayerState: function () { return 2; },
+            getVideoData: function () { return { video_id: '' }; }, getVolume: function () { return 0; },
+            playVideo: function () { }, pauseVideo: function () { }, setVolume: function () { }, setPlaybackRate: function () { }
+        };
+        function begin() { calls.length = 0; bc.length = 0; globalCurrentTime = 125.4; updateTimerDisplay(); display.click(); }
+        function key(k, extra) {
+            var o = { key: k, bubbles: true, cancelable: true };
+            if (extra) for (var x in extra) o[x] = extra[x];
+            input.dispatchEvent(new KeyboardEvent('keydown', o));
+        }
+        function leave() { input.dispatchEvent(new FocusEvent('blur')); }
+        function seen() { return calls.length ? calls.join(',') : 'なし'; }
+        function g() { return Math.round(globalCurrentTime * 10) / 10; }
+        var SHOWN = formatTime(125.4);   /* 1時間未満は 02:05 の形 */
+        try {
+            Object.keys(ytPlayers).forEach(function (k) { stash[k] = ytPlayers[k]; delete ytPlayers[k]; });
+            ytPlayers[FAKE] = fake;
+            document.querySelectorAll('.custom-local-video').forEach(function (v) { locals.push(v); v.classList.remove('custom-local-video'); });
+            window.broadcastSyncCommand = function (a, v) { bc.push(a + ':' + v); };
+            note('退避した枠（YouTube / ローカル）', Object.keys(stash).length + ' / ' + locals.length);
+            pc('基準が内部（タイマーが枠に引っぱられない）', function () { var m = getCurrentMasterType(); return m === 'internal' ? m : false; });
+
+            begin();
+            pc('タイマーを押すと入力欄になる（' + SHOWN + '）', function () {
+                return (isEditingTimer && disp(input) !== 'none' && input.value === SHOWN) ? input.value : false;
+            });
+            input.value = '1:23'; key('Enter');
+            pc('値を変えて Enter → 偽のプレイヤーが 83 秒へ動き、外部へも送る（見張りが効く）', function () {
+                return (seen() === '83' && bc.join(',') === 'seekTo:83') ? (seen() + '秒 / ' + bc.join(',')) : false;
+            });
+
+            begin(); leave();
+            expect('🔴 何も変えずに離れる → どの枠もシークしない', seen() + ' / 外部 ' + (bc.length ? bc.join(',') : 'なし'), 'なし / 外部 なし');
+            expect('  タイマーはそのまま（125.4秒）', g(), 125.4);
+            expect('  編集が終わり、表示に戻る', (!isEditingTimer && disp(display) !== 'none' && disp(input) === 'none') ? 'ok' : ('編集中=' + isEditingTimer), 'ok');
+
+            begin(); key('Enter');
+            expect('🔴 何も変えずに Enter → シークしない', seen(), 'なし');
+
+            begin(); input.value = '0:10'; key('Escape');
+            expect('🔴 値を変えて Esc → シークしない・表示が元の時刻に戻る', seen() + ' / ' + display.innerText + ' / 編集中=' + isEditingTimer, 'なし / ' + SHOWN + ' / 編集中=false');
+
+            begin(); input.value = 'abc'; key('Enter');
+            expect('🔴 読めない値（abc）→ シークしない（0秒へ飛ばない）', seen() + ' / ' + g(), 'なし / 125.4');
+
+            begin(); input.value = ''; key('Enter');
+            expect('🔴 空 → シークしない', seen() + ' / ' + g(), 'なし / 125.4');
+
+            begin(); input.value = '１：０５'; key('Enter');
+            expect('全角の １：０５ → 65秒', seen(), '65');
+
+            begin(); input.value = '0:30'; key('Enter', { isComposing: true });
+            expect('🔴 変換中の Enter（確定）では決まらない（編集が続く）', (isEditingTimer ? '編集中' : '終わった') + ' / ' + seen(), '編集中 / なし');
+            leave();
+            expect('  そのあと値を変えたまま離れたら決まる（30秒）', seen(), '30');
+
+            calls.length = 0; bc.length = 0;
+            resetGlobalTimer();
+            expect('↺ → 全枠を0秒へ（1回・外部へも）', seen() + ' / ' + bc.join(','), '0 / seekTo:0');
+        } finally {
+            window.broadcastSyncCommand = origBc;
+            try { if (isEditingTimer) finishEditTimer(true); } catch (e) { }
+            delete ytPlayers[FAKE];
+            Object.keys(stash).forEach(function (k) { ytPlayers[k] = stash[k]; });
+            locals.forEach(function (v) { v.classList.add('custom-local-video'); });
+            globalCurrentTime = g0; updateTimerDisplay();
+            note('後始末（枠を戻す / タイマー）', Object.keys(stash).length + ' / ' + locals.length + ' / ' + g());
+        }
+    }
+
+    function r2(x) { return Math.round(x * 100) / 100; }   /* D-P6 / D-P7 の記録用（小数2桁） */
+
+    /* --- D-P6: 🔄 で読み直した YouTube の枠が、元の位置と再生の状態へ戻る ----
+       1番目の枠に VID_LIGHT を読み、再生中と停止中にそれぞれ 🔄 を押す。
+       🔴 この環境は冒頭60秒までしか再生できない（CLAUDE.md 4-4節）。6〜20秒の間で測る。 */
+    async function testP6() {
+        log('  [目的] 🔄 で読み直した YouTube の枠が、再生中なら再生を続け（タイマーとのずれが保たれる）、止めていれば止めたまま元の位置にいること。🔴 1番目の枠を使います。');
+        await closeAllMenus();
+        await stopAllIfPlaying();
+        var cid = activeCardIds[0];
+        var cleared = await clearCard(cid);
+        pc('1番目の枠を「URL入力待ち」にできた', function () { return cleared ? cid : false; });
+        if (!cleared) return;
+        function st(p) { try { return p.getPlayerState(); } catch (e) { return 'ERR'; } }
+        function pos(p) { try { return p.getCurrentTime() || 0; } catch (e) { return 0; } }
+        document.getElementById('urlInput_' + cid).value = VID_LIGHT;
+        var r1 = await clickReal(document.querySelector('#' + cid + ' .placeholder-actions button.primary'));
+        expect('「読み込む」を実際に押せた（被覆なし）', r1.blocked ? ('blocked:' + r1.reason) : 'ok', 'ok');
+        var w0 = await waitFor(function () { return (ytPlayers[cid] && playerReadyDone[cid]) ? ytPlayers[cid] : null; }, 20000, 200);
+        var p0 = w0.value;
+        pc('プレイヤーの準備ができた', function () { return w0.ok ? (w0.waitedMs + 'ms') : false; });
+        if (!w0.ok) return;
+        try {
+            var rp = await clickReal(document.getElementById('playPauseBtn'));
+            expect('「▶ 一括再生」を実際に押せた（被覆なし）', rp.blocked ? ('blocked:' + rp.reason) : 'ok', 'ok');
+            var w1 = await waitFor(function () { return (st(p0) === 1 && pos(p0) >= 6 && !countdownInterval) ? pos(p0) : null; }, 40000, 200);
+            pc('🔴 読み直す前に再生が進んだ（6秒を過ぎた・状態1）', function () { return w1.ok ? (r2(w1.value) + '秒') : false; });
+            if (!w1.ok) return;
+            var t0 = pos(p0), g0 = globalCurrentTime, off0 = t0 - g0;
+            var rb = document.querySelector('#' + cid + ' .player-header button[title="再読み込み"]');
+            forceHeaderOpen(cid, true); await wait(300);   /* 🔴 ヘッダーはホバーで出る（:hover は合成イベントで作れない） */
+            var rr = await clickReal(rb);
+            expect('🔄 を実際に押せた（被覆なし）', rr.blocked ? ('blocked:' + rr.reason) : 'ok', 'ok');
+            var w2 = await waitFor(function () { var p = ytPlayers[cid]; return (p && p !== p0 && playerReadyDone[cid]) ? p : null; }, 20000, 100);
+            pc('🔄 でプレイヤーが作り直された', function () { return w2.ok ? (w2.waitedMs + 'ms') : false; });
+            if (!w2.ok) return;
+            var p1 = w2.value;
+            var w3 = await waitFor(function () { return st(p1) === 1 ? 1 : null; }, 15000, 100);
+            await wait(2000);
+            var t1 = pos(p1), g1 = globalCurrentTime, off1 = t1 - g1;
+            note('再生中: 位置 / タイマー（前 → 後）', r2(t0) + ' / ' + r2(g0) + ' → ' + r2(t1) + ' / ' + r2(g1) + '（状態1まで ' + w3.waitedMs + 'ms）');
+            note('状態遷移の順（読み直したあと）', stateSeq(cid));
+            note('詰め直し（回数 / 残ったずれ・秒）', (function () {
+                try { var L = reloadCatchUpLog.filter(function (x) { return x.cardId === cid; }); var x = L[L.length - 1]; return x ? (x.tries + '回 / ' + x.gap) : '(記録なし)'; } catch (e) { return '(読めない)'; }
+            })());
+            expect('🔴 再生中に 🔄 → 再生を続ける（状態1）', st(p1), 1);
+            var d1 = off1 - off0;
+            /* ±0.7秒: 詰め直しありで 0.01〜0.37秒・詰め直しなしで -1.2秒・回線が遅い回は 1回の詰め直しで -2.16秒（2026-12-23 実測） */
+            expect('🔴 タイマーとのずれが読み直す前と ±0.7秒以内', Math.abs(d1) <= 0.7 ? '±0.7秒以内' : ('差 ' + r2(d1) + '秒'), '±0.7秒以内');
+            expect('  ▶ のまま（一括停止の表示）', isPlayingRequest ? '再生中' : '止まっている', '再生中');
+
+            var rs = await clickReal(document.getElementById('playPauseBtn'));
+            expect('「⏸ 一括停止」を実際に押せた（被覆なし）', rs.blocked ? ('blocked:' + rs.reason) : 'ok', 'ok');
+            await wait(1000);
+            var t2 = pos(p1);
+            rr = await clickReal(rb);
+            var w4 = await waitFor(function () { var p = ytPlayers[cid]; return (p && p !== p1 && playerReadyDone[cid]) ? p : null; }, 20000, 100);
+            pc('止めたまま 🔄 でもプレイヤーが作り直された', function () { return w4.ok ? (w4.waitedMs + 'ms') : false; });
+            if (!w4.ok) return;
+            var p2 = w4.value;
+            await wait(3000);
+            var s3 = st(p2), t3 = pos(p2);
+            await wait(2000);
+            var s4 = st(p2), t4 = pos(p2);
+            note('停止中: 位置（前 → 後 → 2秒後）/ 状態', r2(t2) + ' → ' + r2(t3) + ' → ' + r2(t4) + ' / ' + s3 + ' → ' + s4);
+            expect('🔴 止めたまま 🔄 → 止まったまま（状態1にならない）', (s3 !== 1 && s4 !== 1) ? '止まっている' : '再生している', '止まっている');
+            expect('🔴 位置が読み直す前と ±1.0秒以内', Math.abs(t3 - t2) <= 1.0 ? '±1.0秒以内' : ('差 ' + r2(t3 - t2) + '秒'), '±1.0秒以内');
+            expect('  2秒待っても進まない', Math.abs(t4 - t3) < 0.3 ? '進まない' : ('進んだ ' + r2(t4 - t3) + '秒'), '進まない');
+
+            var rp2 = await clickReal(document.getElementById('playPauseBtn'));
+            expect('もう一度「▶ 一括再生」を押せた（被覆なし）', rp2.blocked ? ('blocked:' + rp2.reason) : 'ok', 'ok');
+            var w5 = await waitFor(function () { return st(p2) === 1 ? 1 : null; }, 15000, 100);
+            await wait(1000);
+            var t5 = pos(p2);
+            note('止めたまま読み直したあと ▶: 位置（前 → 再生1秒後）', r2(t2) + ' → ' + r2(t5) + '（状態1まで ' + w5.waitedMs + 'ms）');
+            expect('🔴 そのあと ▶ で読み直す前の位置から再生する（頭からでない）',
+                (st(p2) === 1 && t5 >= t2 - 0.5 && t5 <= t2 + 4) ? '続きから' : ('状態 ' + st(p2) + ' / ' + r2(t5) + '秒'), '続きから');
+        } finally {
+            forceHeaderOpen(cid, false);
+            await stopAllIfPlaying();
+        }
+    }
+
+    /* --- D-P7: 🔄 で読み直したローカル動画が、元の位置・速度・再生の状態へ戻る ----
+       枠を1つ足し、ページの中で作った 20 秒の WAV（無音）を読む。速度は一時的に 1.3 にする（利用者の枠には当てない）。 */
+    function dbgMakeWav(sec) {
+        var rate = 8000, n = rate * sec, buf = new ArrayBuffer(44 + n), dv = new DataView(buf);
+        function str(o, s) { for (var i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); }
+        str(0, 'RIFF'); dv.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt ');
+        dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+        dv.setUint32(24, rate, true); dv.setUint32(28, rate, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+        str(36, 'data'); dv.setUint32(40, n, true);
+        for (var i = 0; i < n; i++) dv.setUint8(44 + i, 128);
+        return new File([buf], 'dbg_reload.wav', { type: 'audio/wav' });
+    }
+    async function testP7() {
+        log('  [目的] 🔄 で読み直したローカル動画が、再生中なら読み直す前の位置＋経過のところから続き、止めていれば止めたまま元の位置にいること。速度が 1.0 に戻らないこと。');
+        await closeAllMenus();
+        await stopAllIfPlaying();
+        var started = cardCount();
+        var backup = urlSnapshot(), backupText = urlSnapText(backup);
+        var s0 = currentPlaybackSpeed, g0 = globalCurrentTime;
+        var SP = (s0 === 1.3) ? 1.5 : 1.3;
+        var cid = null;
+        try {
+            var got = await setCardCount(started + 1);
+            pc('枠を1つ足せた', function () { return got === started + 1 ? (got + '枠') : false; });
+            cid = lastCard();
+            try { handleLocalSelect({ target: { files: [dbgMakeWav(20)] } }, cid); } catch (e) { log('  handleLocalSelect: ' + e.message); }
+            var v = document.getElementById('localVideo_' + cid);
+            var w0 = await waitFor(function () { return (v && v.readyState >= 1 && isFinite(v.duration)) ? v.duration : null; }, 8000);
+            pc('ページの中で作った 20 秒の WAV を読めた', function () { return (w0.ok && w0.value > 15) ? (r2(w0.value) + '秒') : false; });
+            if (!w0.ok) return;
+            currentPlaybackSpeed = SP; v.playbackRate = SP;
+            playAll();
+            var w1 = await waitFor(function () { return (!v.paused && v.currentTime >= 3) ? v.currentTime : null; }, 10000);
+            pc('🔴 読み直す前に再生が進んだ（3秒を過ぎた・速度 ' + SP + '）', function () { return (w1.ok && v.playbackRate === SP) ? (r2(w1.value) + '秒') : false; });
+            if (!w1.ok) return;
+            var rb = document.querySelector('#' + cid + ' .player-header button[title="再読み込み"]');
+            forceHeaderOpen(cid, true); await wait(300);   /* 🔴 ヘッダーはホバーで出る */
+            var t0 = v.currentTime, T0 = performance.now();
+            var rr = await clickReal(rb);
+            expect('🔄 を実際に押せた（被覆なし）', rr.blocked ? ('blocked:' + rr.reason) : 'ok', 'ok');
+            await wait(300);
+            await waitFor(function () { return (v.readyState >= 2 && !v.paused && v.currentTime > 1) ? 1 : null; }, 5000);
+            await wait(500);
+            var t1 = v.currentTime, T1 = performance.now();
+            var e1 = t0 + (T1 - T0) / 1000 * SP;
+            note('再生中: 位置（前 → 後 / 期待）', r2(t0) + ' → ' + r2(t1) + ' / ' + r2(e1));
+            expect('🔴 再生中に 🔄 → 再生を続ける', v.paused ? '止まった' : '再生中', '再生中');
+            expect('🔴 位置が 読み直す前 ＋ 経過 × 速度 と ±0.8秒以内', Math.abs(t1 - e1) <= 0.8 ? '±0.8秒以内' : ('差 ' + r2(t1 - e1) + '秒'), '±0.8秒以内');
+            expect('🔴 速度が保たれる（再生中）', v.playbackRate, SP);
+
+            pauseAll();
+            await wait(500);
+            var t2 = v.currentTime;
+            rr = await clickReal(rb);
+            await wait(300);
+            await waitFor(function () { return v.readyState >= 1 ? 1 : null; }, 5000);
+            await wait(1000);
+            note('停止中: 位置（前 → 後）', r2(t2) + ' → ' + r2(v.currentTime));
+            expect('🔴 止めたまま 🔄 → 止まったまま', v.paused ? '止まっている' : '再生中', '止まっている');
+            expect('🔴 位置が読み直す前と ±0.3秒以内', Math.abs(v.currentTime - t2) <= 0.3 ? '±0.3秒以内' : ('差 ' + r2(v.currentTime - t2) + '秒'), '±0.3秒以内');
+            expect('  速度が保たれる（止めたまま）', v.playbackRate, SP);
+        } finally {
+            try { if (cid) forceHeaderOpen(cid, false); } catch (e) { }
+            try { if (isPlayingRequest) pauseAll(); } catch (e) { }
+            currentPlaybackSpeed = s0;
+            try { await setCardCount(started); } catch (e) { }
+            var restored = restoreUrlSnapshot(backup);
+            globalCurrentTime = g0; updateTimerDisplay();
+            note('後始末: 枠数・保存URL・速度', cardCount() + '枠 / ' + (restored === backupText ? '元どおり' : '⚠ 差分あり') + ' / ' + currentPlaybackSpeed);
+        }
+    }
+
     var TESTS = [
         { id: 'D-X1', name: '基盤の自己診断（純関数）', run: testX1 },
         { id: 'D-X2', name: '記録UIの自動検証（ask / メモ）', run: testX2 },
@@ -10077,6 +10325,7 @@
         { id: 'D-V2', name: '★アドオンの版数は ADDON_REQUIRED_VERSION と完全一致で照合する', run: testV2 },
         { id: 'D-U1', name: '一括コントローラーの出し方（ホバー / クリックのみ）', run: testU1 },
         { id: 'D-U2', name: '秒送りボタンに記号と秒数が出て、設定に追従する', run: testU2 },
+        { id: 'D-U3', name: '★タイマー欄を押して何も変えずに離れても、どの枠もシークしない（Esc・読めない値も）', run: testU3 },
         /* ★v1.11.0: v2.8.9（音量）。準備が要らないので manual にしない。 */
         { id: 'D-A1', name: '音量ミキサーに全枠の行が並び、枠と対応している', run: testA1 },
         { id: 'D-A2', name: '★マスター音量を動かしても枠ごとの音量が崩れない（実音量＝マスター×枠ごと）', run: testA2 },
@@ -10101,6 +10350,8 @@
         { id: 'D-P3', name: 'メンバー限定 / 保護オン → 通知が出る', run: testP3, manual: true },
         { id: 'D-P4', name: 'メンバー限定 / 保護オフ → 再生できる', run: testP4, manual: true },
         { id: 'D-P5', name: '再生を押さない間は確定しない（存在しない動画ID）', run: testP5, manual: true },
+        { id: 'D-P6', name: '★🔄 で読み直した YouTube の枠が元の位置と再生の状態へ戻る（実機・1番目の枠）', run: testP6, manual: true },
+        { id: 'D-P7', name: '★🔄 で読み直したローカル動画が元の位置・速度・再生の状態へ戻る', run: testP7, manual: true },
         /* ★v1.4.2: v2.7.5（チャット取得）の検証。いずれも準備が要るので manual。 */
         { id: 'D-C1', name: '公開アーカイブ 356件（数え方の positive control）', run: testC1, manual: true },
         { id: 'D-C2', name: '★メンバー限定アーカイブを完走させる', run: testC2, manual: true },
