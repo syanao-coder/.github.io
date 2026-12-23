@@ -113,6 +113,10 @@ async function submit(c) {
   if (code !== 0) die('web-ext sign が失敗しました（終了コード ' + code + '）');
   console.log('⚪ 提出しました。いまの AMO の版:');
   await check(c, false);
+  // 署名済みファイルの場所（利用者はこのリンクを AMO にログインした Floorp で開いて入れる）
+  const v = await api(c, 'addons/addon/' + encodeURIComponent(info.guid) + '/versions/v' + info.local + '/');
+  if (v.status === 200 && v.json) console.log('この版: ' + v.json.version + ' / ' + v.json.channel + ' / 署名 ' + (v.json.file ? v.json.file.status : '?') + ' / ファイル ' + (v.json.file ? v.json.file.url : '?'));
+  else console.log('この版の情報: ' + why(v.status));
 }
 
 (async () => {

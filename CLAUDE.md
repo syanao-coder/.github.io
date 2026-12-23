@@ -198,6 +198,9 @@ tag は付けない（版の記録は報告書と `get-protocol-spec` 0-3節で�
 - 鍵は `~/.config/amo/credentials.env`（600・リポジトリの外）。利用者が `bash tools/amo_setkey.sh` で保存する（入力は画面に出ない）。🔴 **鍵をチャットに貼らせない・中身を表示しない・コマンドラインに載せない**（`amo.js` は環境変数で `web-ext` に渡す）。
 - `web-ext` は `~/work/syanao-github-io-tools/node_modules`（`tests/real/setup.sh` が入れる）。`web-ext` は既存のアドオンの説明へメタデータの上の段を上書きで送るので、`amo.js` は更新内容（`version.release_notes`）だけを渡す。
 - 🔴 **今の配布は unlisted（一覧に載らない署名だけ）**（2026-12-23 の `check`: AMO の版は 2.10.0〜2.18.0 がすべて unlisted・listed の版は無い・アドオンの状態は incomplete）。unlisted は審査（自動の署名）を待ち、署名済みの `.xpi` が `~/work/syanao-github-io-tools/amo-artifacts/` に返る。
+- 初回の提出は 2.19.0（2026-12-23・利用者の承認「提出して」）。提出から署名まで約4分・署名の状態 public。署名済みファイルは AMO のファイルのリンク（`submit` の最後に出る `…/firefox/downloads/file/<番号>/….xpi`）で利用者へ渡す（利用者はそれまで AMO から受け取っていた）。
+- 署名済みファイルの `manifest.json` は AMO が書き直す（非 ASCII を `\uXXXX` に・配列を改行）。JSON としての中身は同じで、ほかの7本は `addon/` と同じ。
+- unlisted の版の更新内容（`release_notes`）は API で読むと null だった（送ってはいる）。一覧に載らない版では使われないと見ている（推定）。
 - 発行者は `user:数字:数字` の形。初回は画面の見出しの文字が一緒にコピーされて「Unknown JWT iss」で通らなかった（`amo_setkey.sh` は `user:…` の部分だけを取るように直した）。
 - AMO は同じ版数を二度受け付けない。`check` が「AMO の最新以下」と言ったら版数を上げる（`get-protocol-spec` 0-2節）。
 
