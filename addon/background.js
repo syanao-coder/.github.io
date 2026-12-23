@@ -41,25 +41,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   // --- 単一YouTube動画追加 ➔ コントローラーへの逆転送 ---
+  /* ★v2.21.0（アドオン 2.19.0）: ツールのタブが無ければ後ろで開いてから送る（enqueueAddVideo・下の節）。
+     ツールのタブがあれば今までどおり EXTERNAL_ADD_VIDEO を送る（requestId はどのボタンからの要求かを識別するID）。 */
   if (message.type === "YOUTUBE_ADD_VIDEO") {
-    chrome.tabs.query({
-      url: [
-        "file:///*",
-        "http://localhost/*",
-        "http://127.0.0.1/*",
-        "https://syanao-coder.github.io/*"
-      ]
-    }, (tabs) => {
-      if (chrome.runtime.lastError) return;
-      for (const tab of tabs) {
-        chrome.tabs.sendMessage(tab.id, {
-          type: "EXTERNAL_ADD_VIDEO",
-          url: message.url,
-          title: message.title,
-          requestId: message.requestId // ★どのボタンからの要求かを識別するID
-        }).catch(() => {});
-      }
-    });
+    enqueueAddVideo(message, sender);
+  }
+
+  // --- コントローラー ➔ 「➕ の動画を受け取れる」★v2.21.0（アドオン 2.19.0） ---
+  if (message.type === "CONTROLLER_READY") {
+    if (sender && sender.tab) {
+      rememberToolUrl(sender.tab);
+      const readyTabId = sender.tab.id;
+      addChain = addChain.then(() => flushAddPending(readyTabId, 'ready')).catch(() => {});
+    }
   }
 
   /* ⛔ v2.6.2 で撤去した受信ハンドラ（復活させないこと）
@@ -211,6 +205,122 @@ const CONTROLLER_TAB_URLS = [
   "http://127.0.0.1/*",
   "https://syanao-coder.github.io/*"
 ];
+
+/* ============================================================
+   ★v2.21.0（アドオン 2.19.0）: ➕ を押したときツールのタブが無ければ、後ろで開いてから送る
+   （2026-12-23 利用者の選択「後ろで開くで進める」）
+
+   ・ツールかどうかは CONTROLLER_PING に答えるかで見る。content_controller.js は #playersGrid のある
+     ページでだけ動くので、URL が合うだけの別の localhost のページは答えない。
+   ・🔴 開いた直後のツールは、保存URLからの枠の読み直しと YouTube の部品の読み込みが終わっていない。
+     A の CONTROLLER_READY を待ってから送る（TOOL_READY_TIMEOUT_MS 来なければ、そのまま送る）。
+   ・🔴 控えは storage.session に置く。このバックグラウンドは30秒アイドルで止まる（上の注記）。
+   ・処理は1本ずつ順に（addChain）。同時に2つ来ても2枚開かない。
+   ・開く URL は、最後に合図を出したツールの URL（origin + pathname・http / https だけ）。無ければ公開版。
+     手元の版の測定（127.0.0.1）で手元の版を開けるようにするため。file: は tabs.create で開けないので覚えない。
+   ============================================================ */
+const TOOL_URL_DEFAULT = "https://syanao-coder.github.io/.github.io/";
+const TOOL_URL_KEY = "toolUrl";          // storage.local
+const ADD_PENDING_KEY = "addPending";    // storage.session: { id, tabId, at, adds: [{ url, title, requestId }] }
+const TOOL_READY_TIMEOUT_MS = 25000;
+let addChain = Promise.resolve();
+
+function enqueueAddVideo(message, sender) {
+  addChain = addChain.then(() => handleAddVideo(message, sender))
+    .catch((e) => console.warn('【アドオン】➕ の処理でエラー:', e));
+}
+function addPendingArea() {
+  return (chrome.storage && chrome.storage.session) ? chrome.storage.session : chrome.storage.local;
+}
+async function getAddPending() {
+  try { const st = await addPendingArea().get(ADD_PENDING_KEY); return st[ADD_PENDING_KEY] || null; }
+  catch (e) { return null; }
+}
+async function setAddPending(p) {
+  try {
+    if (p) await addPendingArea().set({ [ADD_PENDING_KEY]: p });
+    else await addPendingArea().remove(ADD_PENDING_KEY);
+  } catch (e) { }
+}
+async function tabAlive(tabId) {
+  try { await chrome.tabs.get(tabId); return true; } catch (e) { return false; }
+}
+/* ping に答えたタブ＝ツールのタブ。 */
+async function findControllerTabs() {
+  let tabs = [];
+  try { tabs = await chrome.tabs.query({ url: CONTROLLER_TAB_URLS }); } catch (e) { return []; }
+  const got = await Promise.all(tabs.map((t) => chrome.tabs.sendMessage(t.id, { type: "CONTROLLER_PING" })
+    .then((r) => (r && r.ok) ? t : null, () => null)));
+  return got.filter(Boolean);
+}
+function addVideoMessage(a) {
+  return { type: "EXTERNAL_ADD_VIDEO", url: a.url, title: a.title, requestId: a.requestId };
+}
+/* 押したボタンに「⏳ ツールを開いています」を出させ、待ち時間を延ばさせる。 */
+function notifyAddOpening(sender, requestId) {
+  if (!sender || !sender.tab) return;
+  chrome.tabs.sendMessage(sender.tab.id, { type: "YOUTUBE_ADD_OPENING", requestId: requestId }).catch(() => {});
+}
+async function handleAddVideo(message, sender) {
+  const add = { url: message.url, title: message.title, requestId: message.requestId };
+  // 1. 開いている途中なら控えに足す（開くのは1枚）
+  const p = await getAddPending();
+  if (p && Date.now() - p.at < TOOL_READY_TIMEOUT_MS && await tabAlive(p.tabId)) {
+    p.adds.push(add);
+    await setAddPending(p);
+    notifyAddOpening(sender, add.requestId);
+    return;
+  }
+  if (p) await setAddPending(null);   // 古い控え（タブが閉じた・合図が来なかった）は捨てる
+  // 2. ツールのタブがあれば今までどおり送る
+  const tabs = await findControllerTabs();
+  if (tabs.length) {
+    for (const t of tabs) chrome.tabs.sendMessage(t.id, addVideoMessage(add)).catch(() => {});
+    return;
+  }
+  // 3. 無ければ後ろで開いて、合図を待つ
+  let url = TOOL_URL_DEFAULT;
+  try { const st = await chrome.storage.local.get(TOOL_URL_KEY); if (st[TOOL_URL_KEY]) url = st[TOOL_URL_KEY]; } catch (e) { }
+  const opt = { url: url, active: false };   // 🔴 後ろで開く（YouTube に残ったまま続けて ➕ できる）
+  if (sender && sender.tab) { opt.windowId = sender.tab.windowId; opt.openerTabId = sender.tab.id; }
+  let tab;
+  try { tab = await chrome.tabs.create(opt); }
+  catch (e) { console.warn('【アドオン】ツールのタブを開けませんでした:', e); return; }
+  const id = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+  await setAddPending({ id: id, tabId: tab.id, at: Date.now(), adds: [add] });
+  notifyAddOpening(sender, add.requestId);
+  console.log('【アドオン】ツールのタブを後ろで開きました:', tab.id, url);
+  setTimeout(() => {
+    addChain = addChain.then(() => flushAddPending(null, 'timeout', id)).catch(() => {});
+  }, TOOL_READY_TIMEOUT_MS);
+}
+/* 控えた分を順に送って控えを消す。tabId = 合図を出したタブ（null なら控えのタブ）。
+   onlyId: 時間切れの呼び出しは、そのとき作った控えのときだけ送る。 */
+async function flushAddPending(tabId, why, onlyId) {
+  const p = await getAddPending();
+  if (!p) return;
+  if (onlyId && p.id !== onlyId) return;
+  await setAddPending(null);
+  const to = (tabId != null) ? tabId : p.tabId;
+  console.log('【アドオン】控えた ➕ を送ります:', p.adds.length, '件 /', why);
+  for (const a of p.adds) {
+    try { await chrome.tabs.sendMessage(to, addVideoMessage(a)); } catch (e) { }
+  }
+}
+function rememberToolUrl(tab) {
+  try {
+    const u = new URL(tab.url);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return;
+    chrome.storage.local.set({ [TOOL_URL_KEY]: u.origin + u.pathname }).catch(() => {});
+  } catch (e) { }
+}
+/* 開いたタブが合図の前に閉じられたら控えを捨てる（次の ➕ でまた開く）。 */
+chrome.tabs.onRemoved.addListener((tabId) => {
+  addChain = addChain.then(async () => {
+    const p = await getAddPending();
+    if (p && p.tabId === tabId) await setAddPending(null);
+  }).catch(() => {});
+});
 
 /* ⛔ v2.6.2 で撤去したコード（復活させないこと）
 

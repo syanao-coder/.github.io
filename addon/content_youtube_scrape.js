@@ -63,6 +63,10 @@ const COLOR_NG            = '#c0392b';
 const RESULT_RESET_MS     = 2500;   // 結果表示を保持する時間
 const COPY_RESET_MS       = 1500;   // コピー結果の表示時間
 const RESPONSE_TIMEOUT_MS = 6000;   // A側から応答が無い場合のタイムアウト
+/* ★v2.21.0（アドオン 2.19.0）: ツールのタブが無く、アドオンが後ろで開いている間の表示と待ち時間。
+   開く → 読み込み → YouTube の部品 → 合図 → 送る、で数秒かかる（6秒では「✗ 応答なし」になる）。 */
+const LABEL_OPENING       = '⏳ ツール起動中';   // 🔴 関連動画の欄（幅 約140px）に収まる長さ。「ツールを開いています」は ⧉ が切れた（2026-12-23 実機）
+const TOOL_OPEN_TIMEOUT_MS = 40000;
 const SCAN_INTERVAL_MS    = 2000;   // 自己修復ポーリング間隔
 
 // 診断ログ。挿入が0件のときに原因の内訳をコンソールへ出す。
@@ -567,6 +571,23 @@ function injectWatchPageButton() {
    requestId が一致する保留中のボタンだけを更新する。
    ------------------------------------------------------------ */
 ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  /* ★v2.21.0: ツールのタブを後ろで開いている。表示を変え、待ち時間を延ばす。 */
+  if (message && message.type === "YOUTUBE_ADD_OPENING") {
+    const opening = pendingRequests.get(message.requestId);
+    if (!opening) return;
+    clearTimeout(opening.timeoutId);
+    const rid = message.requestId;
+    opening.timeoutId = setTimeout(() => {
+      if (!pendingRequests.has(rid)) return;
+      pendingRequests.delete(rid);
+      console.warn("【アドオン】ツールを開いたが応答がありませんでした:", rid);
+      styleButton(opening.button, '✗ 応答なし', COLOR_NG);
+      resetButtonLater(opening.button);
+    }, TOOL_OPEN_TIMEOUT_MS);
+    styleButton(opening.button, LABEL_OPENING, COLOR_SENDING);
+    console.log("【アドオン】ツールのタブを開いています:", rid);
+    return;
+  }
   if (!message || message.type !== "YOUTUBE_ADD_RESULT") return;
 
   const entry = pendingRequests.get(message.requestId);

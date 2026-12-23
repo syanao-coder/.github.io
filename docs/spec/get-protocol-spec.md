@@ -5,7 +5,7 @@ description: "A↔B（コントローラー / アドオン）の通信プロト�
 
 # A↔B 通信プロトコル詳細仕様書（実装検証済み）
 
-最終検証日: 2026-12-23 / 現行リリース **v2.20.4**（実機検証済み / タイマー欄の編集と 🔄 の読み直し）/ アドオン **2.18.1**
+最終検証日: 2026-12-23 / 現行リリース **v2.21.0**（実機検証済み / ➕ でツールが開いていなければ新しいタブを後ろで開く）/ アドオン **2.19.0**
 
 > **構成は A（controller.html）と B（Firefoxアドオン）の2層のみ。**
 > C側（ヘルパー）は v2.6.2 で撤去した。C に関する記述はすべて撤去記録である。
@@ -67,6 +67,7 @@ description: "A↔B（コントローラー / アドオン）の通信プロト�
 
 | 版数 | 内容 |
 | :--- | :--- |
+| **v2.21.0** | **➕ でツールが開いていなければ新しいタブを後ろで開く**（2026-12-23 利用者の質問 → 選択「後ろで開くで進める」・6-9節）。`background.js` がツールのタブを `CONTROLLER_PING` で確かめ、無ければ覚えている URL（既定は公開版）を `active:false` で開いて控え（`storage.session`）、A の `CONTROLLER_READY` を待って送る（1本ずつ順に・開くのは1枚・25秒の逃げ道）。ボタンは「⏳ ツール起動中」・待ち 40秒。🔴 **A↔B に `CONTROLLER_READY`（A→B）を足した＝マイナー**（アドオン内に `CONTROLLER_PING` / `YOUTUBE_ADD_OPENING`）。🔴 **アドオン 2.19.0**（`v2.19.0.zip`）。`APP_HISTORY` **67件**・`debug_suite.js` **v1.35.0**（`D-O3`）・実行役 `tests/real/check_add_newtab.js`（新設）。実機合格（➕ から答えまで 2.1〜3.3秒・修正前のアドオンと壊した版で不合格）。記録 `report_v2_21_0.md` |
 | **v2.20.4** | **点検の 7・8 を直す**（`/get-ui-spec` 9-5節）: ①タイマー欄を押して何も変えずに離れる・Enter では、どの枠もシークしない（全枠が編集を始めた時刻へ戻り、枠ごとのずれも消えていた）。Esc で取り消し・読めない値（空・`abc`）はシークしない（0秒へ飛んでいた）・全角を受ける・変換中の Enter では決めない。全枠のシークは `seekAllTo()` にまとめた ②🔄 で読み直した YouTube の枠を、読み直す前の位置と全体の再生の状態へ戻す（頭出しで止まっていた）。再生中は読み込みの間の遅れを状態1で詰め直す（3回まで）。ローカル動画も位置と速度を保つ。A側のみ・パッチ。`APP_HISTORY` **66件**・`debug_suite.js` **v1.34.0**（`D-U3` / `D-P6` / `D-P7`）。実機合格（Linux 版 Floorp・修正前の版と1か所ずつ壊した版で不合格）。記録 `report_v2_20_4.md` |
 | **v2.20.3** | **点検（`audit_2026_12_22.md`）で見つけた重い3件と `/live/` を直す**: ①`EXTERNAL_SYNC_EVENT` は `event.source === window` のときだけ受ける（4節。このページを開いた・埋め込んだ別のサイトが題名を送り込み、スクリプトが動いた）②題名を HTML の文字として出す3か所を `escapeJsString` → `escapeHtmlAttr`（🕒 の履歴・ローカルの再選択待ち・取得した候補。`'` に `\` が付いていた）③`loadSession()` で採番を読み込んだ枠 ID まで進める（＋ で同じ ID ができ、別の枠の動画が置き換わった）④`loadSession()` の終わりで `resaveUrlsBasedOnOrder()`（開き直すと読み込む前に戻った ─ 11節 持ち越し6 の実害）⑤`getYouTubeId()` が `youtube.com/live/<ID>` を受け付ける。A側のみ・パッチ。`APP_HISTORY` **65件**・`debug_suite.js` **v1.33.0**（`D-O1` / `D-O2` / `D-B7`）。実機合格（Linux 版 Floorp・修正前の版と1か所ずつ壊した版で不合格）。記録 `report_v2_20_3.md` |
 | **v2.20.2** | **YouTube のチャンネルが無いアカウントで投稿できない理由を出す**（`actionPanel` の `channelCreationFormEndpoint` で見分ける。それまでは「この配信には今は投稿できません」で配信側の理由に見えた ─ `/get-chat-feature-spec` 1-7-3節）。プロトコル変更なし・パッチ。🔴 **アドオン 2.18.1**。`APP_HISTORY` **64件**・`debug_suite.js` **v1.32.0**（`D-W13`）。実機合格（Linux 版 Floorp）。記録 `report_v2_20_2.md` |
@@ -224,6 +225,20 @@ controller.html
                  └─ background.js
                       └─ chrome.tabs.sendMessage(tabId, { action, value })
                            └─ content_video.js ── (video要素を操作)
+```
+
+### B 内（➕ でツールのタブが無いとき）★v2.21.0（アドオン 2.19.0）
+
+```
+content_youtube_scrape.js ── chrome.runtime.sendMessage({ type:'YOUTUBE_ADD_VIDEO', url, title, requestId })
+  └─ background.js  enqueueAddVideo → handleAddVideo（1本ずつ順に）
+       ├─ 開いている途中（storage.session の addPending）→ 控えに足す
+       ├─ CONTROLLER_TAB_URLS のタブへ { type:'CONTROLLER_PING' } → 答えた（{ ok:true }）タブへ EXTERNAL_ADD_VIDEO（今までどおり）
+       └─ 答えるタブが無い → chrome.tabs.create({ url: toolUrl, active:false }) → 控える
+            └─ YouTube のタブへ { type:'YOUTUBE_ADD_OPENING', requestId }（「⏳ ツール起動中」・待ち 40秒）
+controller.html（開いたタブ）── 起動を終えたら window.postMessage({ type:'CONTROLLER_READY', version }) ＋ <html data-sync-controller-ready="1">
+  └─ content_controller.js ── chrome.runtime.sendMessage({ type:'CONTROLLER_READY' })
+       └─ background.js ── toolUrl を覚える → 控えを順に EXTERNAL_ADD_VIDEO で送る（25秒来なければ開いたタブへそのまま送る）
 ```
 
 ### A → B（コントローラーからYouTubeタブへの結果通知）★v2.3.0
@@ -456,6 +471,7 @@ YouTube の許可が外れることがある（8節🔴 の最重要項目）。
 | `slotFull` | 9枠すべて使用中で追加不可 | `✗ 枠が一杯` | 赤 #c0392b |
 | `invalid` | URLからvideoIdを抽出できない | `✗ 取得失敗` | 赤 #c0392b |
 | （応答なし） | 6秒以内に結果が返らない | `✗ 応答なし` | 赤 #c0392b |
+| （ツール起動中）★v2.21.0 | ツールのタブが無く、アドオンが後ろで開いている（`YOUTUBE_ADD_OPENING`）。待ち時間を 40秒に延ばす | `⏳ ツール起動中` | 灰 #747d8c |
 
 表示は 2500ms 後に `➕ 送信` へ戻り、同時に連打ロックも解除される。
 
@@ -544,6 +560,23 @@ hrefには `pp=`（トラッキング）や `si=` が付く。同時視聴で意
 **失敗時は画面外テキストエリア + `execCommand('copy')`** へフォールバックする。
 フォールバック用テキストエリアは `display:none` にしてはいけない（選択できずコピーに失敗する）。
 `position:fixed` で画面外へ逃がすこと。manifest の `permissions` に **`clipboardWrite`** が必要。
+
+### 6-9. ツールのタブが無いとき（後ろで開く）★v2.21.0（アドオン 2.19.0）
+
+2026-12-23 利用者の質問「まだ同時試聴ツールを開いてない場合は新規タブで開くようにできる？」→ 選択「後ろで開くで進める」（YouTube に残ったまま続けて ➕ できる）。経路の図は2節。記録 `report_v2_21_0.md`。
+
+| 項目 | 決めごと |
+| :--- | :--- |
+| ツールかどうか | `CONTROLLER_TAB_URLS` に合うタブへ `CONTROLLER_PING`。答えるのはツールのページだけ（`content_controller.js` は `#playersGrid` のあるページでだけ動く）。URL が合うだけの別の localhost のページは数えない |
+| 開き方 | `chrome.tabs.create({ url, active:false, windowId: 押したタブの窓, openerTabId })`。🔴 **前に出さない**（`active:true` だと YouTube から離れる） |
+| 開く URL | `storage.local` の `toolUrl`（最後に `CONTROLLER_READY` を出したツールの `origin + pathname`・http / https だけ）。無ければ `https://syanao-coder.github.io/.github.io/`。手元の版の測定（127.0.0.1）で手元の版を開けるようにするため。file: は `tabs.create` で開けないので覚えない |
+| 送る時 | 🔴 **A の `CONTROLLER_READY` を待つ。** 開いた直後は保存URLからの枠の読み直し（50ms 後）と `YT.Player` の読み込みが終わっておらず、空き枠を見誤るおそれがある。A は `YT.Player` を待って（最大10秒）200ms 後に出す。中継の読み込みが後になる場合に備え、`<html data-sync-controller-ready="1">` も見る |
+| 逃げ道 | 合図が 25秒（`TOOL_READY_TIMEOUT_MS`）来なければ開いたタブへそのまま送る（合図を出さない古い A を開いたとき。実測 25.6秒で届いた）。開いたタブが合図の前に閉じられたら控えを捨てる |
+| 続けて押したとき | 開いている途中の ➕ は控えに足し、合図で順に送る（開くのは1枚）。`background.js` は ➕ を1本ずつ順に処理する（`addChain`。同時に2つ来ても2枚開かない） |
+| 🔴 控えの置き場所 | `storage.session`（このバックグラウンドは30秒アイドルで止まる ─ 7節の取得と同じ注意）。待ちは実測 2〜3秒 |
+| ツールが開いているとき | 今までどおりすぐ送る（開いた直後で準備中でも待たない） |
+| ボタン | `YOUTUBE_ADD_OPENING` で「⏳ ツール起動中」（灰）・待ち 40秒（`TOOL_OPEN_TIMEOUT_MS`）。🔴 「⏳ ツールを開いています」は関連動画の欄（幅 約140px）で ⧉ が切れた（実機のスクリーンショット） |
+| 確かめ | 実行役 `tests/real/check_add_newtab.js`（ツールを開いていない状態から始めるので `debug_suite.js` では作れない）。A の合図は `D-O3` |
 
 ### 6-8. カード再利用対策・監視方式
 
@@ -1189,7 +1222,6 @@ ffmpeg -i 入力.mp4 -c:v libx264 -preset fast -crf 20 -g 60 -keyint_min 60 -sc_
 
 | 版数 | 内容 | 主な対象 | ライブ素材 |
 | :--- | :--- | :--- | :--: |
-| **v2.21.0**（合意済み・次） | **➕ でツールを新しいタブで開く**: YouTube 側の ➕ を押したとき、ツールのタブ（`https://syanao-coder.github.io/*` ほか `YOUTUBE_ADD_VIDEO` の宛先）が無ければ、アドオンが `https://syanao-coder.github.io/.github.io/` を**後ろで**開き（`active:false`・2026-12-23 利用者選択）、タブの準備ができてから送る。続けて押しても開くのは1枚。ボタンは開いている間「⏳ ツールを開いています」で待ち時間を延ばす（今は 6秒で「✗ 応答なし」）。🔴 準備の合図を足すのでマイナー・アドオン 2.19.0 の見込み。①で実コードを読んで確かめる | `background.js`・`content_youtube_scrape.js`・`content_controller.js` | ─ |
 | **未定** | リアルタイム同時視聴対応 + **COLD再生の同期**（点呼メッセージ追加＝プロトコル変更） | 全般 | ─ |
 
 ⚪ **v2.11.0 の注記（ライブの出口3つ）は v2.11.0 / v2.11.1 で解消した。** 経緯と実測は `/get-chat-feature-spec` 1-6-7節。
