@@ -36,7 +36,7 @@ YouTube の動画・ライブを最大9枠並べて**同時に再生・シーク
 ## 2. リポジトリの構成
 
 🔴 **このリポジトリ自体が GitHub Pages の配信元（`syanao-coder/.github.io`）。** A側の2ファイルは**直下に置く**（`web/` 等へ移すと Pages が読まない）。
-配信から外すものは `_config.yml` の `exclude` に書く（`addon/` `tests/` `docs/` `CLAUDE.md`）。
+配信から外すものは `_config.yml` の `exclude` に書く（`addon/` `tests/` `tools/` `docs/` `CLAUDE.md`）。
 
 ```
 .
@@ -56,6 +56,9 @@ YouTube の動画・ライブを最大9枠並べて**同時に再生・シーク
 │   ├── check_dup_functions.js    ← 同名関数の検査（鉄則 #51）
 │   ├── check_post_params.js      ← 投稿の準備の単体の確認（v2.20.2）
 │   └── test_*.html / spike_*     ← 旧・統合テスト用紙とスパイクの計測コード（記録として残す。新しく作らない）
+├── tools/                        ← 配信対象外（2026-12-23）
+│   ├── amo.js                    ← アドオンセンターへの提出・鍵と AMO の版の確かめ（4-3節）
+│   └── amo_setkey.sh             ← 利用者が API 鍵を保存する（1回）
 └── docs/
     ├── history/                  ← history_protocol.md / history_chat.md（未搬入）
     └── reports/                  ← 開発報告書（report_v2_8_7.md ほか）
@@ -184,6 +187,17 @@ tag は付けない（版の記録は報告書と `get-protocol-spec` 0-3節で�
 🔴 **アドオン提出用 zip（利用者の依頼 2026-10-02）**: アドオンの版数を上げたら、`addon/` の中身を **zip の直下に `manifest.json` が来る形**で固めて、
 リポジトリ直下に **`vX.Y.Z.zip`**（例: `v2.8.7.zip`）の名前で置く。**古い版の zip は同じコミットで削除する**（常に1つだけ）。
 作り方: `rm -f v*.zip && (cd addon && python3 -m zipfile -c ../vX.Y.Z.zip *)`（この PC に `zip` は無い） → `unzip -l` で中身と `manifest.json` の版数を確かめてから commit。
+🔴 **アドオンセンター（AMO）への提出（利用者の依頼 2026-12-23「今後からそちらでアドオンセンターへの更新手続きも」→ API キー方式）**: アドオンの版数を上げた版の④で、マージのあと Claude が `tools/amo.js` で提出する。
+🔴 **提出は外への公開なので、その版の「④に進んでマージ」の返事を提出の承認とする**（2026-12-23 合意）。アドオンを変えていない版は提出しない。提出のあとは審査の状態を利用者へ伝える。
+
+| やること | コマンド |
+| :--- | :--- |
+| 鍵が通るか・AMO にある版（版数・listed / unlisted・状態）と手元の版数を見る（提出しない） | `node tools/amo.js check` |
+| 提出する（`addon/` を一時フォルダへ写して `web-ext sign`。更新内容は AMO の既定の言語で付く） | `node tools/amo.js submit --channel <check で見た種類> --notes "更新内容"` |
+
+- 鍵は `~/.config/amo/credentials.env`（600・リポジトリの外）。利用者が `bash tools/amo_setkey.sh` で保存する（入力は画面に出ない）。🔴 **鍵をチャットに貼らせない・中身を表示しない・コマンドラインに載せない**（`amo.js` は環境変数で `web-ext` に渡す）。
+- `web-ext` は `~/work/syanao-github-io-tools/node_modules`（`tests/real/setup.sh` が入れる）。`web-ext` は既存のアドオンの説明へメタデータの上の段を上書きで送るので、`amo.js` は更新内容（`version.release_notes`）だけを渡す。
+- AMO は同じ版数を二度受け付けない。`check` が「AMO の最新以下」と言ったら版数を上げる（`get-protocol-spec` 0-2節）。
 
 ### 4-4. 🔴 実機テストの環境 ★2026-12-20 新設
 
@@ -217,6 +231,7 @@ tag は付けない（版の記録は報告書と `get-protocol-spec` 0-3節で�
 | :--- | :--- |
 | Google / YouTube へのログイン（`tests/real/login.sh` が開く窓で1回） | パスワードは利用者だけが打つ。メンバー限定・視聴履歴・ドライブ同期・投稿の準備の判定に要る |
 | コメントの実際の投稿 | 🔴 鉄則 #54。Claude は投稿しない（準備＝dryRun まで）。確かめるかは利用者に任せる |
+| アドオンセンターの API 鍵の発行と保存（`bash tools/amo_setkey.sh` で1回・取り消しも） | Firefox アカウントのログインと鍵は利用者だけが扱う（4-3節） |
 
 **この環境で測れないもの**（記録の「測れなかった値」に書く）: Windows 版の字幅・見え方（鉄則 #43）／ハードウェア描画での滑らかさと CPU 負荷（ここはソフトウェア描画）／耳で聞いた音の印象／使い勝手の好み／🔴 **動画の 60 秒より先の再生**（下）。
 
