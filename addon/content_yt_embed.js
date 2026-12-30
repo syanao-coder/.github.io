@@ -10,6 +10,8 @@
    🔴 今の動画と同じ ID のリンク（タイトル・YouTube ロゴ）は止めない。
    ★v2.12.0: 音量メーター（下の「音量メーター」の節）。親の指示があるときだけ動く。
    ★v2.18.0（アドオン 2.16.0）: 高音を抑える（高い側だけのコンプレッサー）。メーターと同じ付け替えに乗る。
+   ★v2.22.0（アドオン 2.20.0）: 視聴ページの枠（www.youtube.com/watch を枠に入れたもの）でも動く。
+      再生の操作と状態の報告は content_yt_watch.js が受け持つ（ここはメーター・高音・点呼・「その他の動画」だけ）。
    ============================================================ */
 (function () {
     'use strict';
@@ -43,7 +45,13 @@
 
     function currentVideoId() {
         const m = location.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})/);
-        return m ? m[1] : null;
+        if (m) return m[1];
+        /* ★v2.22.0（アドオン 2.20.0）: 視聴ページの枠（content_yt_watch.js）でも動く */
+        if (location.pathname === '/watch') {
+            const v = new URLSearchParams(location.search).get('v');
+            if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+        }
+        return null;
     }
 
     /* リンク先の videoId（と list）を取り出す。動画でなければ null。 */
@@ -117,7 +125,8 @@
         badSince: 0, brokenSent: false, state: 'waiting', why: '', tries: 0, lastTry: 0
     };
 
-    function meterVideo() { return document.querySelector('video'); }
+    /* ★v2.22.0: 視聴ページの枠ではほかの video（一覧の試し再生など）があり得るので、プレーヤーの本体を先に探す */
+    function meterVideo() { return document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video'); }
 
     function rmsDb(an, buf) {
         an.getFloatTimeDomainData(buf);

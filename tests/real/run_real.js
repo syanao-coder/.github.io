@@ -1,5 +1,5 @@
 // 本物の Floorp＋アドオン＋YouTube で debug_suite の判定を流す。
-// 使い方: node tests/real/run_real.js --ids D-W1,D-W3 [--all] [--play <動画ID> [--at <秒>]] [--live <動画ID>] [--tabpolicy close] [--history] [--local | --url <ページ>] [--login | --profile <dir>] [--shield off] [--trace] [--out <dir>] [--limit <1本の秒数>]
+// 使い方: node tests/real/run_real.js --ids D-W1,D-W3 [--all] [--play <動画ID> [--at <秒>]] [--live <動画ID>] [--tabpolicy close] [--history] [--local | --url <ページ>] [--login | --profile <dir>] [--shield off] [--addon <dir>] [--trace] [--out <dir>] [--limit <1本の秒数>]
 // 🔴 投稿する判定は無い（鉄則 #54）。ライブの ID は配信中のものを都度渡す。
 const { start, tempProfile, firefox, REPO, T } = require('./floorp'); const fs = require('fs'), path = require('path');
 const A = {}; process.argv.slice(2).forEach((x, i, a) => { if (x.startsWith('--')) A[x.slice(2)] = a[i + 1] && !a[i + 1].startsWith('--') ? a[i + 1] : true; });
@@ -17,7 +17,8 @@ function serve() {
 (async () => {
   if (A.local) URL0 = await serve();
   // 既定は毎回まっさらな一時プロファイル（終わったら消す）。--login のときだけログイン済みの ./profile を使う（同時に1本まで）
-  const s = await start({ profile: A.login ? path.join(T, 'profile') : A.profile ? path.resolve(A.profile) : tempProfile() }); const d = s.d; let bad = 0;
+  // --addon <dir>: 別のアドオンを読み込む（positive control で修正前の版や壊した版を測る。既定は addon/）
+  const s = await start({ profile: A.login ? path.join(T, 'profile') : A.profile ? path.resolve(A.profile) : tempProfile(), ...(A.addon ? { addon: path.resolve(A.addon) } : {}) }); const d = s.d; let bad = 0;
   const { Context } = firefox;
   const inPage = code => d.executeScript('return window.eval(arguments[0])', code);
   async function shield() {       // サイト単位でオフなら off、そうでなければ on

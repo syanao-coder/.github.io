@@ -5,7 +5,7 @@ description: "A↔B（コントローラー / アドオン）の通信プロト�
 
 # A↔B 通信プロトコル詳細仕様書（実装検証済み）
 
-最終検証日: 2026-12-23 / 現行リリース **v2.21.0**（実機検証済み / ➕ でツールが開いていなければ新しいタブを後ろで開く）/ アドオン **2.19.0**
+最終検証日: 2026-12-30 / 現行リリース **v2.22.0**（実機検証済み / 埋め込みで再生できない枠を YouTube の視聴ページで開く ─ メン限）/ アドオン **2.20.0**
 
 > **構成は A（controller.html）と B（Firefoxアドオン）の2層のみ。**
 > C側（ヘルパー）は v2.6.2 で撤去した。C に関する記述はすべて撤去記録である。
@@ -67,6 +67,7 @@ description: "A↔B（コントローラー / アドオン）の通信プロト�
 
 | 版数 | 内容 |
 | :--- | :--- |
+| **v2.22.0** | **埋め込みで再生できない枠を、YouTube の視聴ページで開く**（2026-12-30 利用者の報告「メン限の動画で…このライブ イベントはご覧いただけません」→ スパイク M1・M2 → 選択「自動で切替えて作る」・4-3節・8節）。YouTube のサーバーがメン限を埋め込みでは `UNPLAYABLE` と返すようになった（M1）。埋め込みの `onError` 101 / 150 から 0.8秒待って、同じ枠に `www.youtube.com/watch?v=<ID>` の iframe を入れ直す（`createWatchPlayer`・`YT.Player` と同じ呼び方）。再生できた動画は `sync_watch_ids` に覚え、次から最初から視聴ページ。アドオンが `declarativeNetRequest` で、このツールが出どころの視聴ページだけ `X-Frame-Options` を外し、`content_yt_watch.js` がプレーヤー以外を隠して操作と報告を受け持つ。🔴 枠の中の視聴ページにはサービスワーカーを登録させない（2枚目から表示を断られた ─ 8節）。🔴 **A↔B に `SYNC_WATCH_CMD` / `SYNC_WATCH_STATE` を足した＝マイナー。** 🔴 **アドオン 2.20.0**（`v2.20.0.zip`・権限 `declarativeNetRequest` を足した）。`APP_HISTORY` **68件**・`debug_suite.js` **v1.36.0**（`D-O4` / `D-W14` / `D-W15`）・実行役 `tests/real/check_watch_members.js`。実機合格（メインアカウントで指定のメン限 14/14・修正前のアドオンは判定不能・壊した版2つで不合格）。記録 `report_v2_22_0.md` |
 | **v2.21.0** | **➕ でツールが開いていなければ新しいタブを後ろで開く**（2026-12-23 利用者の質問 → 選択「後ろで開くで進める」・6-9節）。`background.js` がツールのタブを `CONTROLLER_PING` で確かめ、無ければ覚えている URL（既定は公開版）を `active:false` で開いて控え（`storage.session`）、A の `CONTROLLER_READY` を待って送る（1本ずつ順に・開くのは1枚・25秒の逃げ道）。ボタンは「⏳ ツール起動中」・待ち 40秒。🔴 **A↔B に `CONTROLLER_READY`（A→B）を足した＝マイナー**（アドオン内に `CONTROLLER_PING` / `YOUTUBE_ADD_OPENING`）。🔴 **アドオン 2.19.0**（`v2.19.0.zip`）。`APP_HISTORY` **67件**・`debug_suite.js` **v1.35.0**（`D-O3`）・実行役 `tests/real/check_add_newtab.js`（新設）。実機合格（➕ から答えまで 2.1〜3.3秒・修正前のアドオンと壊した版で不合格）。記録 `report_v2_21_0.md` |
 | **v2.20.4** | **点検の 7・8 を直す**（`/get-ui-spec` 9-5節）: ①タイマー欄を押して何も変えずに離れる・Enter では、どの枠もシークしない（全枠が編集を始めた時刻へ戻り、枠ごとのずれも消えていた）。Esc で取り消し・読めない値（空・`abc`）はシークしない（0秒へ飛んでいた）・全角を受ける・変換中の Enter では決めない。全枠のシークは `seekAllTo()` にまとめた ②🔄 で読み直した YouTube の枠を、読み直す前の位置と全体の再生の状態へ戻す（頭出しで止まっていた）。再生中は読み込みの間の遅れを状態1で詰め直す（3回まで）。ローカル動画も位置と速度を保つ。A側のみ・パッチ。`APP_HISTORY` **66件**・`debug_suite.js` **v1.34.0**（`D-U3` / `D-P6` / `D-P7`）。実機合格（Linux 版 Floorp・修正前の版と1か所ずつ壊した版で不合格）。記録 `report_v2_20_4.md` |
 | **v2.20.3** | **点検（`audit_2026_12_22.md`）で見つけた重い3件と `/live/` を直す**: ①`EXTERNAL_SYNC_EVENT` は `event.source === window` のときだけ受ける（4節。このページを開いた・埋め込んだ別のサイトが題名を送り込み、スクリプトが動いた）②題名を HTML の文字として出す3か所を `escapeJsString` → `escapeHtmlAttr`（🕒 の履歴・ローカルの再選択待ち・取得した候補。`'` に `\` が付いていた）③`loadSession()` で採番を読み込んだ枠 ID まで進める（＋ で同じ ID ができ、別の枠の動画が置き換わった）④`loadSession()` の終わりで `resaveUrlsBasedOnOrder()`（開き直すと読み込む前に戻った ─ 11節 持ち越し6 の実害）⑤`getYouTubeId()` が `youtube.com/live/<ID>` を受け付ける。A側のみ・パッチ。`APP_HISTORY` **65件**・`debug_suite.js` **v1.33.0**（`D-O1` / `D-O2` / `D-B7`）。実機合格（Linux 版 Floorp・修正前の版と1か所ずつ壊した版で不合格）。記録 `report_v2_20_3.md` |
@@ -239,6 +240,19 @@ content_youtube_scrape.js ── chrome.runtime.sendMessage({ type:'YOUTUBE_ADD_
 controller.html（開いたタブ）── 起動を終えたら window.postMessage({ type:'CONTROLLER_READY', version }) ＋ <html data-sync-controller-ready="1">
   └─ content_controller.js ── chrome.runtime.sendMessage({ type:'CONTROLLER_READY' })
        └─ background.js ── toolUrl を覚える → 控えを順に EXTERNAL_ADD_VIDEO で送る（25秒来なければ開いたタブへそのまま送る）
+```
+
+### A ⇄ 枠の中の視聴ページ（埋め込みで再生できない枠）★v2.22.0（アドオン 2.20.0）
+
+```
+埋め込み（YT.Player）── onError 101 / 150 ──→ controller.html  handlePlayerError ＋ maybeSwitchToWatch（0.8秒待つ）
+  └─ switchToWatchFrame: reloadResume を控える → destroy → loadSingleYT → createWatchPlayer
+       └─ <iframe src="https://www.youtube.com/watch?v=<ID>">（rules_frame.json が X-Frame-Options を外す ─ 出どころがこのツールのときだけ）
+            └─ content_yt_watch.js（document_start・親がこのツールのときだけ）
+                 ├─ A → 枠: postMessage({ type:'SYNC_WATCH_CMD', cmd, value }, 'https://www.youtube.com')
+                 └─ 枠 → A: window.parent.postMessage({ type:'SYNC_WATCH_STATE', … }, 親のオリジン)
+                      └─ handleEmbedMessage: 送り主の iframe が一致する視聴ページの枠の _report() へ
+                           └─ playability が OK → onReady（覚える）／ OK でない・20秒返事なし → onError → 今までの確定（▶ から 10秒）→ 通知
 ```
 
 ### A → B（コントローラーからYouTubeタブへの結果通知）★v2.3.0
@@ -447,6 +461,29 @@ YouTube の許可が外れることがある（8節🔴 の最重要項目）。
 - **embed 側の条件**: 親のオリジン（embed URL の `origin=`、無ければ `document.referrer`）が `syanao-coder.github.io` / `localhost` / `127.0.0.1` / `file://` のときだけ動く（他のサイトの埋め込みは変えない）。止めるのは**修飾キーなしの左クリック**で、**今の動画と同じ ID のリンク（タイトル・ロゴ）は止めない**。window の capture に `document_start` で付けるので YouTube 自身の click 処理より先に走る。
 - `manifest.json` は `https://*.youtube.com/*` の権限の内側（`youtube-nocookie.com` は IFrame API が使わないので入れない＝権限を増やさない）。
 - 実測（2026-10-03 Floorp）: `source` で全枠が決まり、点呼の返事は約1.0秒。読み込み後3秒の `playerState` は 5（cued）。
+- ★v2.22.0: `content_yt_embed.js` は視聴ページの枠（`www.youtube.com/watch*`）でも動く（点呼・音量メーター・高音を抑える・「その他の動画」）。動画 ID は `/watch?v=` からも読み、メーターの映像は `#movie_player video.html5-main-video` を先に探す。A の `embedVideoIdOf` も `/watch?v=` を読む。
+
+### 4-3. 枠の中の視聴ページとのやりとり ★v2.22.0（アドオン 2.20.0）
+
+埋め込みのプレーヤーが断った枠（メン限など）に入れる、YouTube の視聴ページ（`www.youtube.com/watch?v=<ID>`）との直接のやりとり。4-2節と同じく `postMessage`。経路の図は2節。記録 `report_v2_22_0.md`。
+
+| 向き | `type` | 中身 | 用途 |
+| :--- | :--- | :--- | :--- |
+| A → 枠 | `SYNC_WATCH_CMD` | `cmd`（`play` / `pause` / `seek` / `rate` / `volume` / `mute` / `unmute`）/ `value` | ページのプレーヤー（`#movie_player`）の関数で行う。プレーヤーができる前の指示は貯める。A 側も最初の報告が来るまで貯める |
+| 枠 → A | `SYNC_WATCH_STATE` | `state`（A の指示が来る前の一時停止は 5・広告中は 3）/ `t` / `rate` / `vol` / `muted` / `duration` / `live` / `title` / `author` / `playability`（`playabilityStatus.status`）/ `reason` / `ad` / `fill`（プレーヤーが枠いっぱいか）/ `ready` / `version` / `swBlocked` / `embedHref` / `videoId` | 再生中は 0.25秒ごと・ほかは 1秒ごと・出来事のたび |
+
+| 項目 | 決めごと |
+| :--- | :--- |
+| 切り替える時 | 埋め込みの `onError` の**出来事**が 101 / 150 のときだけ（`watchSwitchDecision`）。100（動画が無い）・再生リスト・アドオン 2.20.0 未満・https / localhost / 127.0.0.1 以外のページ・視聴ページの枠からは切り替えない。0.8秒（`WATCH_SWITCH_DELAY_MS`）待ち、同じプレーヤーのまま状態 1 / 3 でなければ切り替える（`onError` 150 は再生できる場合にも出る ─ `/get-ui-spec` 2-1節）。🔴 `handlePlayerError` を直接呼ぶ経路（判定）では切り替えない |
+| 位置と再生の状態 | 🔄 と同じ控え（`reloadResume` ─ `/get-ui-spec` 9-5節）で戻す |
+| 覚える | 視聴ページで playability が OK だった動画を `sync_watch_ids`（新しい順・100件）に入れ、次からは埋め込みを試さない。再生できなかった動画は入れない |
+| 再生できなかったとき | playability が OK でない・20秒（`WATCH_NO_REPORT_MS`）返事が無い（表示を断られた）→ `onError`（`watch:<状態>`）→ 埋め込みの番号のまま今までの確定（▶ から 10秒）→ 通知（`/get-ui-spec` 2-7節） |
+| 受け口 | `event.origin` が `https://www.youtube.com` で、送り主（`event.source`）が `ytPlayers[id].getIframe().contentWindow` に一致する視聴ページの枠だけ（動画 ID での当て推量はしない） |
+| 枠の中の条件 | `document.referrer` のオリジンが `syanao-coder.github.io` / `localhost` / `127.0.0.1` のときだけ動く。普通に開いた視聴ページは何も変えない |
+| 自動再生 | A が最後に出した指示が「再生」のときだけ再生を許す。ページが自分で始めた再生は止める（「最初の指示まで」では、位置合わせが先に届くと止められなかった）。利用者が枠の中を直接押した・キーを打ったときは任せる |
+| 動画の終わり | ライブでない動画は終わりの 0.35秒手前で止める（終わると視聴ページが次の動画へ進み、同期が外れる。⚠️ 60秒の制限で実機では測れていない） |
+| 位置 | A は最後の報告から、再生中で広告でなければ速度を掛けて進める |
+| 題名 | 頭に「[視聴ページ] 」（`WATCH_TITLE_PREFIX`）と説明（`title` 属性）。セッションに保存する題名からは外す |
 - ★v2.12.0 音量メーター: 🔴 **`createMediaElementSource` は元に戻せない。** 付け替えるのは「A側の許可あり・動画が再生中・`AudioContext` が `running`」のときだけ（`suspended` のまま付け替えると無音になるおそれ）。🔴 **`mozCaptureStream` は使わない**（Floorp で元の音が戻らなかった ─ `report spike_audio_a1.md`）。content script（隔離環境）からの付け替えは実機で動いた（2026-10-22）。遅れ 32〜36ms（全枠同じなので枠どうしのずれは出ない）。逃げ道: A側の `METER_FEATURE = false` で指示を送らなければアドオンは何もしない。
 
 ---
@@ -684,6 +721,20 @@ A側の表示仕様は `/get-chat-feature-spec` 8-9節。
 ---
 
 ## 8. 既知の不具合・恒久的な制約
+
+🔴 **【v2.22.0】枠の中の視聴ページの罠と制約**（4-3節・記録 `report_v2_22_0.md`・スパイク M2）
+
+| 項目 | 内容 |
+| :--- | :--- |
+| 🔴 サービスワーカー | **枠の中の YouTube のページにサービスワーカーを登録させると、それ以後その場所（パーティション）の YouTube の読み込みはサービスワーカーが受け持ち、出どころ（triggeringPrincipal）が `https://www.youtube.com` になる。** `rules_frame.json` の `initiatorDomains` に当たらず、2枚目からの視聴ページが `X-Frame-Options` で断られた（2026-12-30 手元の版）。`content_yt_watch.js` が `document_start` で `Navigator.prototype.serviceWorker` を消す（サービスワーカーを切ったブラウザと同じ）。⛔ `initiatorDomains` に `www.youtube.com` を足さない（どのサイトの中でも外れてしまう）。盾オフでも第一者のサービスワーカーは枠の読み込みに使われなかった（実測） |
+| 🔴 ページの関数の呼び方 | content script から `wrappedJSObject` のページの関数を `apply(p, 配列)` で呼ぶと失敗し、状態がずっと -1 だった。引数（数・真偽）を直接渡す |
+| `X-Frame-Options` | 視聴ページが外のサイトの中への表示を断るのは `X-Frame-Options: SAMEORIGIN` だけ（CSP に `frame-ancestors` は無い ─ M2）。YouTube が CSP の `frame-ancestors` を足すと、この方式は使えなくなる |
+| 重さ | 1枠あたり埋め込みより約 290〜550MB 重い（M2）。9枠すべてでは測っていない |
+| 画面の変更 | プレーヤー以外を隠す CSS は YouTube の今の部品名（`#masthead-container`・`#secondary`・`#movie_player`・`.html5-video-container` など）に頼る。映像の入れ物を広げないと映像の高さが 0 になった（M2） |
+| 規約 | 視聴ページを外のサイトの枠に入れるのは灰色（M2）。利用者のブラウザの中だけで、このツールが開く枠に限る |
+| http でも再生できた | 指定のメン限は手元の版（`http://127.0.0.1`）でも視聴ページの枠で再生できた（2026-12-30・盾オフ）。11節の「① HTTPS 配信」は埋め込みの前提 |
+
+---
 
 ⚪ **【v2.7.1 で解消】読み込んだ動画URLが再読み込みで消える**
 
@@ -1241,6 +1292,8 @@ ffmpeg -i 入力.mp4 -c:v libx264 -preset fast -crf 20 -g 60 -keyint_min 60 -sc_
 
 ### メンバー限定コンテンツの前提（5-A シリーズの結論 / 2026-08-04〜07）
 
+🔴 **2026-12-30 更新: 埋め込みではメン限を再生できなくなった**（YouTube のサーバーが埋め込みのページで `UNPLAYABLE` を返す。ログインは届いている ─ スパイク M1）。**v2.22.0 から、埋め込みが断った枠は YouTube の視聴ページで開く**（4-3節）。下の②（盾オフ）はログインを枠へ届けるために今も要る。①（HTTPS）は埋め込みの前提で、視聴ページの枠は http の 127.0.0.1 でも再生できた（8節）。以下は 2026-08 の記録。
+
 🔴 **前提条件は2つある。**
 **① HTTPS 配信であること**（`http://127.0.0.1:8080/` では必ず失敗する ─ 8節）。
 **② `syanao-coder.github.io` に対して強化型トラッキング防止をサイト単位でオフにすること**
@@ -1279,6 +1332,7 @@ ffmpeg -i 入力.mp4 -c:v libx264 -preset fast -crf 20 -g 60 -keyint_min 60 -sc_
 | 17 | **高音を抑える（v2.18.0）の未確認点**: 9枠すべてに入れたときの負荷／切り替えでプツッと鳴るか（用紙に回答の欄が無かった）／「少し変わる」音色の中身（境の位相の回り方か・持ち上げの打ち消しの誤差か）／`D-W10` の1回目でメーターの報告が届かなかった理由（2回目は届いた）／ローカル動画の枠（対象外） |
 | 18 | **YouTube の視聴履歴（v2.19.0〜v2.19.2）の未確認点**: 取得タブが開いた直後（`ytcfg` が無い）に `/` の HTML から読む経路／ページを開いた直後に ▶ YouTube を覚えていたときの名乗り待ち／ログインしていない実機の案内（`needLogin`）／ブランドアカウント・複数アカウント（いずれも headless のみ）／9枠・薄い枠で 240px にしたときの実機の見た目（`D-Y5` / `D-Y7` は headless で合格）／v2.19.4 の自動（÷3）の実機の見た目（測定なし）・境界線のドラッグ中の横スクロールの位置（判定なし） |
 | 19 | **概要欄・コメント欄（v2.20.0〜v2.20.1）の未確認点**: `D-W12` の返信の自動判定（素材の1〜2ページ目に返信が無かった・R6 の目視のみ）／コメントがオフの動画・ライブの枠（オフの案内・時刻でシークしない）／メンバー限定・ログインしていない実機／9枠で開いたときの負荷／投稿者のハート（置き場所が未確認・出していない）／v2.20.1 の並びの実機の見た目（測定なし） |
+| 20 | **視聴ページの枠（v2.22.0）の未確認点**: 広告の間の動き（AdGuard で広告が出ない）／動画の終わりの 0.35秒手前で止める処理（60秒の制限）／視聴ページの枠での音量メーター・高音を抑える（点呼に答えることだけ確認）／配信中のメン限ライブ／9枠すべてを視聴ページにしたときの重さ／公開版（https）でのメン限の本番の道は④のマージのあとに測る。⚠️ `D-P6` は回線が遅いと詰め直しの途中で測って落ちる（v2.21.0 でも3本中2本 ─ 判定の待ちを詰め直しの終わりまでにするか） |
 
 ### 保留（版数を切らない）
 - `relativeSeekReport` の `diff` 欠落（B側が未実装のため現時点で実害なし）
