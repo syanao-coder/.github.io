@@ -31,7 +31,7 @@
 | `debug_suite.js` v1.36.0 | `D-O4`・`D-W14`・`D-W15` を新設。`EXPECT_ADDON_REQUIRED` 2.20.0。🎯 は `D-V1` → `D-V2` → `D-O4` → `D-W14` → `D-W15` → `D-W1` |
 | `tests/real/check_watch_members.js`（新設） | メン限の本番の道（ログイン済みのプロファイル・盾オフ・`--vid` で ID を渡す・ID と題名は記録しない） |
 | `tests/real/run_real.js` | `--addon <dir>`（positive control で修正前の版・壊した版を読み込む） |
-| `v2.20.0.zip` | 新設（`v2.19.0.zip` は削除）。中身は10本で `addon/` と同じ。`manifest.json` は 2.20.0 |
+| `v2.20.0.zip` | 新設（`v2.19.0.zip` は削除）。中身は10本で `addon/` と同じ（新しい2本は LF ─ `core.autocrlf=input` で git の中が LF になるため）。`manifest.json` は 2.20.0 |
 
 ## 3. 測定環境
 
