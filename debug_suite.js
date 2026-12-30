@@ -39,16 +39,16 @@
        ブロック1: 有効化判定
        ====================================================================== */
 
-    var DEBUG_SUITE_VERSION = '1.35.0';   /* 本体の APP_VERSION とは別系統 */
+    var DEBUG_SUITE_VERSION = '1.36.0';   /* 本体の APP_VERSION とは別系統 */
     /* ★v1.4.3: D-V1 の期待値。本体の版を上げたら🔴ここも上げる。
        v1.4.2 では 2.7.4 のまま残っていて、正しい 2.7.5 を不合格と報告した。 */
     var EXPECT_APP_VERSION = '2.21.0';
     /* ★v1.10.0: 本体の ADDON_REQUIRED_VERSION の期待値（v2.8.8 で導入）。
        🔴 アドオンの .js を変えた版でだけ上げる。版数連動の固定値はこれで3か所
           （EXPECT_APP_VERSION / これ / D-N3 の件数）。 */
-    var EXPECT_ADDON_REQUIRED = '2.19.0';
+    var EXPECT_ADDON_REQUIRED = '2.20.0';
     /* ★v1.10.0: 「🎯 この版の回帰」ボタンで流すテスト。版ごとに差し替える（ボタンを版ごとに増やさない）。 */
-    var VERSION_FOCUS = { v: '2.21.0', ids: ['D-V1', 'D-V2', 'D-O3', 'D-W1', 'D-O1'] };
+    var VERSION_FOCUS = { v: '2.22.0', ids: ['D-V1', 'D-V2', 'D-O4', 'D-W14', 'D-W15', 'D-W1'] };
     var LS_ENABLE = 'sync_debug';        /* '1' のときだけ有効 */
     var LS_RESUME = 'sync_debug_resume'; /* 再読み込みをまたぐテストの引き継ぎ用（一時キー） */
     var RESUME_TTL_MS = 10 * 60 * 1000;  /* 古い引き継ぎは捨てる */
@@ -10186,6 +10186,263 @@
         }
     }
 
+    /* ==================================================================
+       ★v1.36.0: v2.22.0（アドオン 2.20.0）埋め込みで再生できない枠を、YouTube の視聴ページで開く
+       ================================================================== */
+    var VID_WATCH = VID_LIGHT;   /* 公開の軽い動画を強制的に視聴ページへ切り替えて測る（埋め込み禁止の公開動画は見つからなかった） */
+
+    async function testO4() {
+        log('  [目的] 視聴ページへ切り替える決まり（A側だけ）: 番号・再生リスト・アドオンの版・開き方・二度切り替えない／覚える一覧／題名の印／通知の題。');
+        var has = (typeof watchSwitchDecision === 'function' && typeof createWatchPlayer === 'function');
+        expect('watchSwitchDecision・createWatchPlayer がある', has ? 'あり' : '無い', 'あり');
+        if (!has) return;
+        var H = 'https://syanao-coder.github.io/.github.io/';
+        function dec(o) { var b = { code: 150, videoId: 'zuuZyNH0F1Y', playlistId: null, href: H, addonVersion: '2.20.0', isWatch: false }; for (var k in o) b[k] = o[k]; return watchSwitchDecision(b).why || 'ok'; }
+        var table = [
+            ['150・https・アドオン 2.20.0 → 切り替える', {}, 'ok'],
+            ['101 → 切り替える', { code: 101 }, 'ok'],
+            ['100（動画が無い）→ 切り替えない', { code: 100 }, 'code'],
+            ['5（HTML5 のエラー）→ 切り替えない', { code: 5 }, 'code'],
+            ['再生リスト → 切り替えない', { playlistId: 'PLxxxx' }, 'playlist'],
+            ['アドオン 2.19.0 → 切り替えない', { addonVersion: '2.19.0' }, 'addon'],
+            ['アドオン無し → 切り替えない', { addonVersion: null }, 'addon'],
+            ['アドオン 2.21.0（新しい）→ 切り替える', { addonVersion: '2.21.0' }, 'ok'],
+            ['http://127.0.0.1:8080/ → 切り替える', { href: 'http://127.0.0.1:8080/?debug=1' }, 'ok'],
+            ['file:// → 切り替えない', { href: 'file:///home/x/index.html' }, 'origin'],
+            ['http://example.com/ → 切り替えない', { href: 'http://example.com/' }, 'origin'],
+            ['🔴 視聴ページの枠からは切り替えない', { isWatch: true }, 'watch']
+        ];
+        table.forEach(function (r) { expect(r[0], dec(r[1]), r[2]); });
+
+        var saved = localStorage.getItem(WATCH_IDS_KEY);
+        try {
+            localStorage.removeItem(WATCH_IDS_KEY);
+            watchIdsAdd('aaaaaaaaaa1'); watchIdsAdd('bbbbbbbbbb2'); watchIdsAdd('aaaaaaaaaa1'); watchIdsAdd('bad id');
+            expect('覚える一覧: 新しい順・重複しない・形の違う ID は入れない', watchIds().join(','), 'aaaaaaaaaa1,bbbbbbbbbb2');
+            for (var i = 0; i < 130; i++) watchIdsAdd(('x' + (1000 + i) + 'yyyyyyyy').slice(0, 11));
+            expect('覚える一覧の上限 ' + WATCH_IDS_MAX + ' 件', watchIds().length, WATCH_IDS_MAX);
+            expect('watchIdsHas（入っている／いない）', [watchIdsHas(watchIds()[0]), watchIdsHas('zzzzzzzzzzz')].join(','), 'true,false');
+        } finally {
+            if (saved === null) localStorage.removeItem(WATCH_IDS_KEY); else localStorage.setItem(WATCH_IDS_KEY, saved);
+        }
+        expect('embedVideoIdOf が視聴ページの URL を読む', embedVideoIdOf('https://www.youtube.com/watch?v=zuuZyNH0F1Y'), 'zuuZyNH0F1Y');
+        expect('  ほかの引数が先でも読む', embedVideoIdOf('https://www.youtube.com/watch?feature=x&v=zuuZyNH0F1Y'), 'zuuZyNH0F1Y');
+        expect('  埋め込みの URL は今までどおり', embedVideoIdOf('https://www.youtube.com/embed/zuuZyNH0F1Y?enablejsapi=1'), 'zuuZyNH0F1Y');
+        expect('題名の印は「[視聴ページ] 」（[Local] と同じ書き方）', WATCH_TITLE_PREFIX, '[視聴ページ] ');
+
+        var cid = activeCardIds[0];
+        var noticeTitle = '';
+        var keepFail = watchFail[cid];
+        try {
+            watchFail[cid] = { status: 'UNPLAYABLE', reason: '（判定用の文）' };
+            showPlayerNotice(cid, 150);
+            var body = document.getElementById('playerNoticeBody_' + cid);
+            var t = body ? body.querySelector('.player-notice-title') : null;
+            noticeTitle = t ? t.textContent : '';
+            var txt = body ? body.textContent : '';
+            expect('通知の題に絵文字が無い（利用者の画面のルール）', /[\u2600-\u27BF\uD83C-\uDBFF\uFE0F]/.test(noticeTitle) ? ('あり: ' + noticeTitle) : '無い', '無い');
+            expect('通知に番号が出る（埋め込みの番号）', txt.indexOf('150') >= 0, true);
+            expect('視聴ページでも再生できなかったことと状態が出る', txt.indexOf('視聴ページでも再生できませんでした（UNPLAYABLE）') >= 0, true);
+            expect('YouTube の説明が出る', txt.indexOf('（判定用の文）') >= 0, true);
+            expect('ブラウザ名を書かない（Floorp / Firefox）', (txt.indexOf('Floorp') < 0 && txt.indexOf('Firefox') < 0), true);
+            watchFail[cid] = { status: 'NO_RESPONSE', reason: '' };
+            showPlayerNotice(cid, 150);
+            txt = (document.getElementById('playerNoticeBody_' + cid) || {}).textContent || '';
+            expect('枠の中から返事が無いとき: そう書く', txt.indexOf('視聴ページから返事がありませんでした') >= 0, true);
+            delete watchFail[cid];
+            watchNoSwitch[cid] = 'addon';
+            showPlayerNotice(cid, 150);
+            txt = (document.getElementById('playerNoticeBody_' + cid) || {}).textContent || '';
+            expect('アドオンが古くて切り替えられないとき: 要る版を書く', txt.indexOf('アドオン ' + WATCH_ADDON_MIN + ' 以降が要ります') >= 0, true);
+            expect('  切り替えていないので「視聴ページでも」とは書かない', txt.indexOf('視聴ページでも') < 0, true);
+        } finally {
+            if (keepFail === undefined) delete watchFail[cid]; else watchFail[cid] = keepFail;
+            delete watchNoSwitch[cid];
+            hidePlayerNotice(cid);
+        }
+    }
+
+    /* 埋め込みが断ったときの onError の出来事を、本体が YT.Player に渡したのと同じ受け口へ送る（ytPlayerEvents は本体の判定用の控え） */
+    function fireEmbedError(cid, code) {
+        var ev = (typeof ytPlayerEvents !== 'undefined') ? ytPlayerEvents[cid] : null;
+        if (!ev || typeof ev.onError !== 'function') throw new Error('ytPlayerEvents が無い');
+        ev.onError({ target: ytPlayers[cid], data: code });
+    }
+    function wState(p) { try { return p.getPlayerState(); } catch (e) { return 'ERR'; } }
+    function wPos(p) { try { return p.getCurrentTime() || 0; } catch (e) { return 0; } }
+    /* 中のアドオンの報告が next 回来るまで待つ（ローカルに書いた値ではなく、枠の中から返った値で判定するため） */
+    async function waitWatchReports(p, next, ms) {
+        var base = p.watch.reports;
+        return await waitFor(function () { return p.watch.reports >= base + next ? p.watch.reports : null; }, ms || 4000, 50);
+    }
+    /* 1番目の枠に公開の動画を埋め込みで読み込む（視聴ページの覚えを消してから）。 */
+    async function loadEmbedForWatchTest(cid, url) {
+        var cleared = await clearCard(cid);
+        pc('1番目の枠を「URL入力待ち」にできた', function () { return cleared ? cid : false; });
+        if (!cleared) return null;
+        document.getElementById('urlInput_' + cid).value = url;
+        var r1 = await clickReal(document.querySelector('#' + cid + ' .placeholder-actions button.primary'));
+        expect('「読み込む」を実際に押せた（被覆なし）', r1.blocked ? ('blocked:' + r1.reason) : 'ok', 'ok');
+        var w0 = await waitFor(function () { return (ytPlayers[cid] && playerReadyDone[cid]) ? ytPlayers[cid] : null; }, 20000, 200);
+        pc('埋め込みの準備ができた（視聴ページではない）', function () { return (w0.ok && !w0.value.isWatchFrame) ? (w0.waitedMs + 'ms') : false; });
+        return (w0.ok && !w0.value.isWatchFrame) ? w0.value : null;
+    }
+
+    async function testW14() {
+        log('  [目的] 視聴ページの枠が、埋め込みと同じように動くこと（公開の動画を強制的に切り替えて測る）。🔴 1番目の枠を使います。アドオン 2.20.0・ネットが要ります。');
+        await closeAllMenus();
+        await stopAllIfPlaying();
+        var cid = activeCardIds[0];
+        pc('アドオンが ' + WATCH_ADDON_MIN + ' 以上（視聴ページの枠に要る）', function () { return (addonVersion && versionAtLeast(addonVersion, WATCH_ADDON_MIN)) ? addonVersion : false; });
+        pc('このページの開き方で視聴ページに切り替えられる', function () { return canOpenWatchFrame() ? location.origin : false; });
+        if (!canOpenWatchFrame()) return;
+        var savedIds = localStorage.getItem(WATCH_IDS_KEY);
+        localStorage.removeItem(WATCH_IDS_KEY);
+        var speed0 = currentPlaybackSpeed;
+        try {
+            var p0 = await loadEmbedForWatchTest(cid, VID_WATCH);
+            if (!p0) return;
+            expect('強制の切り替えが受け付けられた', switchToWatchFrame(cid, 'D-W14'), true);
+            var w = await waitFor(function () { var p = ytPlayers[cid]; return (p && p.isWatchFrame && playerReadyDone[cid]) ? p : null; }, 25000, 200);
+            expect('🔴 視聴ページの枠になり、onReady が来た（25秒以内）', w.ok ? 'ok' : '来ない', 'ok');
+            if (!w.ok) { note('枠の中の報告', ytPlayers[cid] && ytPlayers[cid].watch ? JSON.stringify({ reports: ytPlayers[cid].watch.reports, playability: ytPlayers[cid].watch.playability }) : '(視聴ページの枠ではない)'); return; }
+            var p = w.value, ifr = p.getIframe();
+            note('onReady まで', w.waitedMs + 'ms / 報告 ' + p.watch.reports + ' 回 / 中のアドオン ' + p.watch.version);
+            expect('iframe が視聴ページ（https://www.youtube.com/watch?v=…）', /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(ifr.src) ? 'watch' : ifr.src, 'watch');
+            expect('返事がこの枠に結び付いた（報告が届いている）', p.watch.reports > 0, true);
+            expect('playabilityStatus が OK', p.watch.playability, 'OK');
+            var titleEl = document.getElementById('title_' + cid);
+            var wt = await waitFor(function () { return (titleEl.innerText.indexOf(WATCH_TITLE_PREFIX) === 0 && titleEl.innerText !== WATCH_TITLE_PREFIX + 'YouTube動画') ? 1 : null; }, 5000, 100);
+            expect('題名の頭に「[視聴ページ] 」と動画の題名', wt.ok ? 'ok' : titleEl.innerText, 'ok');
+            expect('題名に説明（title 属性）', titleEl.title === WATCH_TITLE_TIP, true);
+            expect('視聴ページで再生できた動画を覚えた', watchIdsHas(p.videoId), true);
+            await wait(4000);
+            var s0 = wState(p), t0 = wPos(p);
+            note('▶ を押す前（4秒）', '状態 ' + s0 + ' / 位置 ' + r2(t0));
+            expect('🔴 ▶ を押す前は再生しない（状態 1 でない・1秒未満）', (s0 !== 1 && t0 < 1) ? '再生しない' : ('状態 ' + s0 + ' / ' + r2(t0) + '秒'), '再生しない');
+            expect('🔴 プレーヤーが枠いっぱい（中のアドオンの報告）', p.watch.fill, true);
+            expect('🔴 枠の中の視聴ページにサービスワーカーを登録させていない（中のアドオンの報告）', p.watch.swBlocked, true);
+            var nonce = 'w14-' + Date.now();
+            pingEmbed(cid, nonce);
+            var wh = await waitFor(function () { return embedHelloLog.filter(function (x) { return x.nonce === nonce && x.cardId === cid; })[0] || null; }, 3000, 50);
+            expect('点呼に答える（content_yt_embed.js も視聴ページの枠で動く）', wh.ok ? 'ok' : '答えない', 'ok');
+
+            var rp = await clickReal(document.getElementById('playPauseBtn'));
+            expect('「▶ 一括再生」を実際に押せた（被覆なし）', rp.blocked ? ('blocked:' + rp.reason) : 'ok', 'ok');
+            var w1 = await waitFor(function () { return (wState(p) === 1 && wPos(p) > 1 && !countdownInterval) ? 1 : null; }, 20000, 100);
+            expect('🔴 ▶ で再生する（状態 1・位置が進む）', w1.ok ? 'ok' : ('状態 ' + wState(p) + ' / ' + r2(wPos(p))), 'ok');
+            var a = wPos(p); await wait(2000); var b = wPos(p);
+            expect('2秒で 1.5〜2.5秒進む', (b - a >= 1.5 && b - a <= 2.5) ? 'ok' : (r2(b - a) + '秒'), 'ok');
+
+            var rs = await clickReal(document.getElementById('playPauseBtn'));
+            expect('「⏸ 一括停止」を実際に押せた（被覆なし）', rs.blocked ? ('blocked:' + rs.reason) : 'ok', 'ok');
+            var w2 = await waitFor(function () { return wState(p) === 2 ? 1 : null; }, 4000, 50);
+            expect('🔴 ⏸ で止まる（状態 2）', w2.ok ? 2 : wState(p), 2);
+
+            seekAllTo(20);
+            await waitWatchReports(p, 3, 4000);
+            await wait(800);
+            var t20 = wPos(p);
+            expect('🔴 全枠のシーク 20秒が届く（±1秒）', Math.abs(t20 - 20) <= 1 ? 'ok' : (r2(t20) + '秒'), 'ok');
+
+            changePlaybackSpeed(0.5);
+            await waitWatchReports(p, 2, 4000);
+            expect('🔴 速度 1.5 が枠の中に届く（中から返った値）', p.watch.rate, currentPlaybackSpeed);
+
+            var v0 = getCardVolume(cid);
+            setCardVolume(cid, 37);
+            await waitWatchReports(p, 2, 4000);
+            expect('🔴 音量が枠の中に届く（中から返った値 = マスター × 枠）', p.watch.vol, effectiveVolume(cid));
+            setCardVolume(cid, v0);
+        } finally {
+            await stopAllIfPlaying();
+            if (currentPlaybackSpeed !== speed0) changePlaybackSpeed(speed0 - currentPlaybackSpeed);
+            if (savedIds === null) localStorage.removeItem(WATCH_IDS_KEY); else localStorage.setItem(WATCH_IDS_KEY, savedIds);
+            await clearCard(cid);   /* 🔴 視聴ページの枠を残さない（D-W1 などは全枠が埋め込みであることを前提にしている） */
+        }
+    }
+
+    async function testW15() {
+        log('  [目的] 埋め込みの onError 150 で自動で視聴ページに切り替わり、覚えて次からは視聴ページで開くこと。再生リストでは切り替えないこと。存在しない動画は1回だけ切り替えて通知を出すこと。🔴 1番目の枠を使います。');
+        await closeAllMenus();
+        await stopAllIfPlaying();
+        var cid = activeCardIds[0];
+        pc('アドオンが ' + WATCH_ADDON_MIN + ' 以上', function () { return (addonVersion && versionAtLeast(addonVersion, WATCH_ADDON_MIN)) ? addonVersion : false; });
+        pc('このページの開き方で視聴ページに切り替えられる', function () { return canOpenWatchFrame() ? location.origin : false; });
+        if (!canOpenWatchFrame()) return;
+        var savedIds = localStorage.getItem(WATCH_IDS_KEY);
+        localStorage.removeItem(WATCH_IDS_KEY);
+        try {
+            /* ① 自動の切り替え */
+            var p0 = await loadEmbedForWatchTest(cid, VID_WATCH);
+            if (!p0) return;
+            var n0 = watchSwitchLog.length;
+            fireEmbedError(cid, 150);
+            var w = await waitFor(function () { var p = ytPlayers[cid]; return (p && p.isWatchFrame) ? p : null; }, 3000, 50);
+            expect('🔴 onError 150 から 3秒以内に視聴ページの枠になる', w.ok ? (w.waitedMs >= WATCH_SWITCH_DELAY_MS - 50 ? 'ok' : ('早すぎる ' + w.waitedMs + 'ms')) : '切り替わらない', 'ok');
+            if (!w.ok) return;
+            note('切り替えまで', w.waitedMs + 'ms / 記録 ' + JSON.stringify(watchSwitchLog.slice(n0).map(function (x) { return x.why + '・' + x.code; })));
+            expect('切り替えは1回', watchSwitchLog.length - n0, 1);
+            var wr = await waitFor(function () { return playerReadyDone[cid] ? 1 : null; }, 25000, 200);
+            expect('視聴ページの枠で onReady が来た', wr.ok ? 'ok' : '来ない', 'ok');
+            expect('🔴 覚える一覧に入った', watchIdsHas(w.value.videoId), true);
+
+            /* ② 🔄 で埋め込みを作らず視聴ページで開く */
+            var rb = document.querySelector('#' + cid + ' .player-header button[title="再読み込み"]');
+            forceHeaderOpen(cid, true); await wait(300);
+            var rr = await clickReal(rb);
+            forceHeaderOpen(cid, false);
+            expect('🔄 を実際に押せた（被覆なし）', rr.blocked ? ('blocked:' + rr.reason) : 'ok', 'ok');
+            var w2 = await waitFor(function () { var p = ytPlayers[cid]; return (p && p !== w.value) ? p : null; }, 5000, 50);
+            expect('🔴 🔄 のあとも視聴ページの枠（埋め込みを試さない）', w2.ok ? (w2.value.isWatchFrame ? 'watch' : 'embed') : '作り直されない', 'watch');
+            var w3 = await waitFor(function () { return playerReadyDone[cid] ? 1 : null; }, 25000, 200);
+            var rp = await clickReal(document.getElementById('playPauseBtn'));
+            var w4 = await waitFor(function () { var p = ytPlayers[cid]; return (wState(p) === 1 && wPos(p) > 1 && !countdownInterval) ? 1 : null; }, 20000, 100);
+            expect('▶ で再生する（状態 1）', (w3.ok && w4.ok) ? 'ok' : ('状態 ' + wState(ytPlayers[cid])), 'ok');
+            await stopAllIfPlaying();
+
+            /* ③ 再生リストでは切り替えない（埋め込みの枠の URL に list を付けて出来事を作る） */
+            localStorage.removeItem(WATCH_IDS_KEY);
+            var pl = await loadEmbedForWatchTest(cid, VID_WATCH);
+            if (pl) {
+                var url0 = cardUrls[cid];
+                var n1 = watchSwitchLog.length;
+                try {
+                    cardUrls[cid] = VID_WATCH + '&list=PLxxxxxxxxxxxxxxxx';
+                    fireEmbedError(cid, 150);
+                    await wait(WATCH_SWITCH_DELAY_MS + 1500);
+                    expect('🔴 再生リストでは切り替えない', (ytPlayers[cid] === pl && watchSwitchLog.length === n1) ? '切り替えない' : '切り替えた', '切り替えない');
+                } finally { cardUrls[cid] = url0; resetPlayerDiagnostics(cid); }
+            }
+
+            /* ④ 存在しない動画: 本物の onError 150 → 1回だけ切り替え → 視聴ページでも再生できない → ▶ から確定して通知 */
+            var cleared = await clearCard(cid);
+            if (cleared) {
+                var n2 = watchSwitchLog.length;
+                document.getElementById('urlInput_' + cid).value = VID_INVALID;
+                await clickReal(document.querySelector('#' + cid + ' .placeholder-actions button.primary'));
+                var w5 = await waitFor(function () { var p = ytPlayers[cid]; return (p && p.isWatchFrame && watchFail[cid]) ? p : null; }, 30000, 200);
+                expect('存在しない動画: 切り替えて、視聴ページでも再生できないと分かる（30秒以内）', w5.ok ? 'ok' : ('切り替え ' + (watchSwitchLog.length - n2) + ' 回 / 視聴ページ ' + !!(ytPlayers[cid] && ytPlayers[cid].isWatchFrame)), 'ok');
+                if (w5.ok) note('視聴ページの状態（理由の文は記録しない）', watchFail[cid].status);
+                else note('視聴ページの枠の報告（切り分け用）', (function () { var p = ytPlayers[cid]; if (!p || !p.watch) return '(視聴ページの枠ではない)'; var w = p.watch; return JSON.stringify({ alive: w.alive, reports: w.reports, playability: w.playability, state: w.state, ready: playerReadyDone[cid] || false, src: p.getIframe().src }); })());
+                expect('🔴 切り替えは1回だけ（行ったり来たりしない）', watchSwitchLog.length - n2, 1);
+                expect('🔴 再生できなかった動画は覚えない', watchIdsHas('aaaaaaaaaaa'), false);
+                await wait(2000);
+                expect('▶ を押す前は通知を出さない（今までの決まり）', disp(document.getElementById('playerNotice_' + cid)), 'none');
+                await clickReal(document.getElementById('playPauseBtn'));
+                var w6 = await waitFor(function () { return disp(document.getElementById('playerNotice_' + cid)) === 'block' ? 1 : null; }, PLAYER_VERIFY_MS + 5000, 200);
+                expect('▶ から確定して通知が出る', w6.ok ? 'ok' : '出ない', 'ok');
+                var txt = (document.getElementById('playerNoticeBody_' + cid) || {}).textContent || '';
+                expect('通知に埋め込みの番号（150）と「視聴ページでも再生できませんでした」', (txt.indexOf('150') >= 0 && txt.indexOf('視聴ページでも再生できませんでした') >= 0) ? 'ok' : '無い', 'ok');
+                await stopAllIfPlaying();
+            }
+        } finally {
+            await stopAllIfPlaying();
+            if (savedIds === null) localStorage.removeItem(WATCH_IDS_KEY); else localStorage.setItem(WATCH_IDS_KEY, savedIds);
+            await clearCard(cid);   /* 🔴 視聴ページの枠（存在しない動画）を残さない */
+        }
+    }
+
     function r2(x) { return Math.round(x * 100) / 100; }   /* D-P6 / D-P7 の記録用（小数2桁） */
 
     /* --- D-P6: 🔄 で読み直した YouTube の枠が、元の位置と再生の状態へ戻る ----
@@ -10446,10 +10703,13 @@
         { id: 'D-W12', name: '★概要欄とコメント（実機・取得タブ経由で届く・🔴 中身は記録しない）', run: testW12, manual: true },
         /* ★v1.32.0: v2.20.2。チャンネルの無いアカウントとライブが要るので manual。🔴 投稿しない */
         { id: 'D-W13', name: '★チャンネルが無いと投稿できない理由を出す（実機・チャンネルの無いアカウント・dryRun だけ）', run: testW13, manual: true },
+        { id: 'D-W14', name: '★視聴ページの枠が埋め込みと同じように動く（実機・公開の動画を強制的に切り替える）', run: testW14, manual: true },
+        { id: 'D-W15', name: '★埋め込みが断ったら自動で視聴ページへ・覚える・再生リストは除く・存在しない動画は通知（実機）', run: testW15, manual: true },
         /* ★v1.33.0: v2.20.3（外から届く指示と題名・URL の形・マイリストの読み込み）。D-B7 は枠を作り直すので manual・🎯 の最後 */
         { id: 'D-O1', name: '★別の窓から届く指示を受けず、題名を文字のまま出す（🕒 の履歴・取得した候補）', run: testO1 },
         { id: 'D-O2', name: '★youtube.com/live/<ID> の URL を受け付ける（ほかの形は今までどおり）', run: testO2 },
         { id: 'D-O3', name: '★アドオンへ「➕ の動画を受け取れる」を知らせる（CONTROLLER_READY）', run: testO3 },
+        { id: 'D-O4', name: '★視聴ページへ切り替える決まり（番号・再生リスト・アドオンの版・開き方・覚える一覧・通知）', run: testO4 },
         { id: 'D-B7', name: '★マイリストを読み込んだあと枠の ID が重ならず、保存URLも読み込んだ並びになる', run: testB7, manual: true },
         /* ★v1.7.0: v2.8.3（参照されなくなったコメント配列の破棄）。
            🔴 いずれも manual。動画の取得に数分かかるため「すべて実行」からは外す
