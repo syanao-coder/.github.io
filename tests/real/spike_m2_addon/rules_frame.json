@@ -1,0 +1,8 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": { "type": "modifyHeaders", "responseHeaders": [ { "header": "x-frame-options", "operation": "remove" } ] },
+    "condition": { "urlFilter": "||www.youtube.com/watch", "resourceTypes": ["sub_frame"], "initiatorDomains": ["syanao-coder.github.io"] }
+  }
+]
